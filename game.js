@@ -316,6 +316,8 @@
     idleHintTimer: 0,
     gateFeedbackTimer: 0,
     gateFeedbackText: "",
+    waterSoundTimer: 0,
+    gearSoundTimer: 0,
     crankHovered: false,
     crankPulseFlash: 0,
     crankPulseDir: 1,
@@ -352,37 +354,59 @@
     ctx: null,
     ensureContext() {
       if (state.muted) return null;
-      if (!this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          this.ctx = new AudioCtx();
+      try {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
         }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      } catch (_) {
+        return null;
       }
-      if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.ctx;
     },
     tone(freq, duration, type = "sine", gainVal = 0.06, endFreq = null) {
       const ac = this.ensureContext();
-      if (!ac) return;
-      const now = ac.currentTime;
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (endFreq !== null) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+      if (!ac || ac.state !== "running") return;
+      try {
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch (_) {
+        // Ignore if browser blocks audio
       }
-      gain.gain.setValueAtTime(gainVal, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-      osc.connect(gain);
-      gain.connect(ac.destination);
-      osc.start(now);
-      osc.stop(now + duration);
     },
     playCrank(dir) {
       this.tone(dir > 0 ? 220 : 170, 0.08, "triangle", 0.06, dir > 0 ? 310 : 120);
+      this.tone(dir > 0 ? 440 : 320, 0.035, "sine", 0.025);
+    },
+    playWaterTick(flow) {
+      const base = flow > 0 ? 520 + Math.random() * 140 : 360 + Math.random() * 80;
+      this.tone(base, 0.055, "sine", 0.018, base * 1.18);
+    },
+    playGearStep(aligned) {
+      this.tone(aligned ? 540 : 300, 0.08, "triangle", 0.05, aligned ? 680 : 250);
+    },
+    playGearTick() {
+      this.tone(180 + Math.random() * 35, 0.03, "square", 0.01);
+    },
+    playGust() {
+      this.tone(190, 0.32, "sine", 0.035, 340);
     },
     playGateOpen() {
       this.tone(392, 0.18, "sine", 0.07, 523.25);
@@ -400,6 +424,12 @@
       this.tone(523.25, 0.2, "sine", 0.06);
       setTimeout(() => this.tone(659.25, 0.25, "sine", 0.06), 90);
       setTimeout(() => this.tone(783.99, 0.35, "sine", 0.07), 180);
+    },
+    playFinalVictory() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, idx) => {
+        setTimeout(() => this.tone(n, 0.32, "sine", 0.07), idx * 105);
+      });
     }
   };
 
@@ -524,7 +554,7 @@
     const g = state.gears[index];
     if (!level.gearPuzzleEnabled || !g || state.gateOpen) return;
     g.notch = (g.notch + 1) % 4;
-    AudioEngine.tone(g.notch === 0 ? 520 : 300, 0.08, "triangle", 0.05);
+    AudioEngine.playGearStep(g.notch === 0);
     updateHUD();
   }
 
@@ -604,6 +634,8 @@
     state.idleHintTimer = 0;
     state.gateFeedbackTimer = 0;
     state.gateFeedbackText = "";
+    state.waterSoundTimer = 0;
+    state.gearSoundTimer = 0;
     state.crankPulseFlash = 0;
     state.crankPulseDir = 1;
     state.actionFeedbacks = [];
@@ -788,6 +820,9 @@
         state.windPhaseTimer = 3.8 + Math.random() * 1.5;
       } else {
         state.windPhaseTimer = 2.8 + Math.random() * 1.4;
+        if (prevCondition !== "gust") {
+          AudioEngine.playGust();
+        }
       }
     }
 
@@ -1024,6 +1059,27 @@
     state.siphonFlowA = lane === "A" ? state.siphonFlow : 0;
     state.siphonFlowB = level.dualLaneEnabled && lane === "B" ? state.siphonFlow : 0;
 
+    // Throttled gentle water-flow & gear rotation sounds (only while actively playing & moving)
+    if (state.siphonFlow !== 0 && !areAllGatesOpen(level)) {
+      state.waterSoundTimer -= dt;
+      if (state.waterSoundTimer <= 0) {
+        AudioEngine.playWaterTick(state.siphonFlow);
+        state.waterSoundTimer = Math.max(0.14, 0.34 - Math.abs(state.siphonFlow) * 0.14);
+      }
+    } else {
+      state.waterSoundTimer = 0;
+    }
+
+    if (Math.abs(state.crankVelocity) >= 0.18 && state.gears.some((g) => g.engageProgress > 0.6)) {
+      state.gearSoundTimer -= dt;
+      if (state.gearSoundTimer <= 0) {
+        AudioEngine.playGearTick();
+        state.gearSoundTimer = Math.max(0.12, 0.36 - Math.abs(state.crankVelocity) * 0.16);
+      }
+    } else {
+      state.gearSoundTimer = 0;
+    }
+
     // Smooth water rising, sloshing, and settling animation (independent per lane)
     state.displayVesselLevel += (state.vesselLevel - state.displayVesselLevel) * Math.min(1, dt * 8);
     state.displayVesselLevelB += (state.vesselLevelB - state.displayVesselLevelB) * Math.min(1, dt * 8);
@@ -1147,7 +1203,11 @@
       ) {
         state.winOverlayShown = true;
         state.phase = "won";
-        AudioEngine.playWin();
+        if (state.levelIndex === LEVELS.length - 1) {
+          AudioEngine.playFinalVictory();
+        } else {
+          AudioEngine.playWin();
+        }
         updateOverlayUI();
       }
     } else {
