@@ -121,6 +121,7 @@
       gearPuzzleEnabled: true,
       gearNotches: [1, 2, 3],
       gearJamEnabled: true,
+      gateTimingEnabled: true,
       gustFrontEnabled: true,
       shortLulls: true,
       gravityEnabled: true,
@@ -259,7 +260,10 @@
     windForce: 0,
     targetWindForce: 0,
     windCondition: "steady", // "calm" | "steady" | "gust" | "lull"
+    upcomingWindCondition: null,
+    windWarningTimer: 0,
     windPhaseTimer: 4,
+    gateWindowPhase: 0,
     gustFrontX: -0.25,
     gustFrontCooldown: 3.5,
     gearSlipBannerTimer: 0,
@@ -440,6 +444,12 @@
     return level.dualLaneEnabled ? state.gateOpen && state.gateOpenB : state.gateOpen;
   }
 
+  function isGateTimingOptimal(level) {
+    if (!level.gateTimingEnabled) return true;
+    const p = 0.5 + 0.5 * Math.sin(state.gateWindowPhase);
+    return p >= 0.28;
+  }
+
   function switchLane(targetLane = null) {
     const level = getCurrentLevel();
     if (!level.dualLaneEnabled || state.gateOpen) return;
@@ -473,6 +483,7 @@
         notch,
         displayNotchAngle: notch * (Math.PI / 2),
         spinAngle: 0,
+        angularVel: 0,
         engageProgress: notch === 0 ? 1 : 0,
         hovered: false,
         x: 0,
@@ -526,7 +537,10 @@
     state.windForce = level.windBase;
     state.targetWindForce = level.windBase;
     state.windCondition = "steady";
+    state.upcomingWindCondition = null;
+    state.windWarningTimer = 0;
     state.windPhaseTimer = 4.2;
+    state.gateWindowPhase = 0;
     state.gustFrontX = -0.25;
     state.gustFrontCooldown = 3.5;
     state.gearSlipBannerTimer = 0;
@@ -717,25 +731,36 @@
 
   function updateWindConditions(dt, level) {
     state.windPhaseTimer -= dt;
+    if (state.windPhaseTimer <= 1.35 && !state.upcomingWindCondition && state.phase === "playing") {
+      const roll = Math.random();
+      state.upcomingWindCondition =
+        roll < 0.24 ? "lull" : roll < 0.5 ? "calm" : roll < 0.8 ? "steady" : "gust";
+      state.windWarningTimer =
+        state.upcomingWindCondition === "gust" || state.upcomingWindCondition === "lull" ? 1.35 : 0;
+    }
+
+    if (state.windWarningTimer > 0) {
+      state.windWarningTimer = Math.max(0, state.windWarningTimer - dt);
+    }
+
     if (state.windPhaseTimer <= 0 && state.phase === "playing") {
       const prevCondition = state.windCondition;
-      const roll = Math.random();
-      if (roll < 0.24) {
-        state.windCondition = "lull";
+      state.windCondition = state.upcomingWindCondition || "steady";
+      state.upcomingWindCondition = null;
+      state.windWarningTimer = 0;
+
+      if (state.windCondition === "lull") {
         state.windPhaseTimer = level.shortLulls
           ? 1.8 + Math.random() * 0.7
           : 2.6 + Math.random() * 1.1;
         if (prevCondition !== "lull") {
           AudioEngine.playLull();
         }
-      } else if (roll < 0.5) {
-        state.windCondition = "calm";
+      } else if (state.windCondition === "calm") {
         state.windPhaseTimer = 3.2 + Math.random() * 1.4;
-      } else if (roll < 0.8) {
-        state.windCondition = "steady";
+      } else if (state.windCondition === "steady") {
         state.windPhaseTimer = 3.8 + Math.random() * 1.5;
       } else {
-        state.windCondition = "gust";
         state.windPhaseTimer = 2.8 + Math.random() * 1.4;
       }
     }
@@ -773,6 +798,28 @@
     // Smooth wind & kinetic sculpture transitions
     state.windForce +=
       (state.targetWindForce + gustFrontBoost - state.windForce) * Math.min(1, dt * 2.4);
+    if (state.windWarningTimer > 0 && state.phase === "playing" && state.gearSlipBannerTimer <= 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.windWarningTimer * 1.2);
+      const isGust = state.upcomingWindCondition === "gust";
+      const bw = 210;
+      const bh = 25;
+      const bx = w * 0.14 + 40;
+      const by = 18;
+      ctx.fillStyle = isGust ? "rgba(16, 46, 54, 0.9)" : "rgba(58, 28, 24, 0.9)";
+      ctx.strokeStyle = isGust ? "#7ee8f5" : "#ffb87a";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = isGust ? "#7ee8f5" : "#ffd1a3";
+      ctx.font = "700 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(isGust ? "⚠ INCOMING STRONG GUST" : "⚠ INCOMING WIND LULL", bx + bw / 2, by + 16);
+      ctx.restore();
+    }
+
     if (state.gearSlipBannerTimer > 0) {
       state.gearSlipBannerTimer = Math.max(0, state.gearSlipBannerTimer - dt);
     }
@@ -851,18 +898,32 @@
       state.gravityBannerTimer = Math.max(0, state.gravityBannerTimer - dt);
     }
 
-    // Update kinetic gears: engagement animation & momentum-driven spin
+    const grav = getGravityVector();
+    const { crankX: cx, crankY: cy, crankRadius: cr } = state.geometry;
+    const gravityGearDrag = 1 - Math.abs(grav.x) * 0.06;
+
+    // Update kinetic gears: engagement animation, collision coords & inertia-smoothed spin
     for (const g of state.gears) {
+      g.r = cr * g.radiusScale;
       const targetEngage = g.notch === 0 ? 1 : 0;
       g.engageProgress += (targetEngage - g.engageProgress) * Math.min(1, dt * 8);
+      const meshDist = cr + g.r + 3 + (1 - g.engageProgress) * 15;
+      g.x = cx + Math.cos(g.angleRad) * meshDist + grav.x * 2;
+      g.y = cy + Math.sin(g.angleRad) * meshDist + grav.y * 2;
+
       const targetNotchRad = g.notch * (Math.PI / 2);
       g.displayNotchAngle += (targetNotchRad - g.displayNotchAngle) * Math.min(1, dt * 12);
-      if (g.engageProgress > 0.35) {
-        g.spinAngle += state.crankVelocity * g.ratio * Math.PI * 2.2 * dt * g.engageProgress;
-      }
+      const targetVel =
+        g.engageProgress > 0.35
+          ? state.crankVelocity * g.ratio * g.engageProgress * gravityGearDrag
+          : 0;
+      g.angularVel += (targetVel - g.angularVel) * Math.min(1, dt * 9);
+      g.spinAngle += g.angularVel * Math.PI * 2.2 * dt;
     }
 
-    const grav = getGravityVector();
+    if (level.gateTimingEnabled) {
+      state.gateWindowPhase += dt * 2.4;
+    }
 
     // Siphon flow activates when clockwise momentum meets threshold AND all puzzle gears are aligned;
     // wind strength and gravity vector modulate flow efficiency; CCW past threshold drains excess.
@@ -1159,6 +1220,28 @@
       ctx.fillText("⚠ GRAVITY SHIFT ON NEXT ACTION", w / 2, by + 18);
       ctx.restore();
       return;
+    }
+
+    if (state.windWarningTimer > 0 && state.phase === "playing" && state.gearSlipBannerTimer <= 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.windWarningTimer * 1.2);
+      const isGust = state.upcomingWindCondition === "gust";
+      const bw = 210;
+      const bh = 25;
+      const bx = w * 0.14 + 40;
+      const by = 18;
+      ctx.fillStyle = isGust ? "rgba(16, 46, 54, 0.9)" : "rgba(58, 28, 24, 0.9)";
+      ctx.strokeStyle = isGust ? "#7ee8f5" : "#ffb87a";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = isGust ? "#7ee8f5" : "#ffd1a3";
+      ctx.font = "700 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(isGust ? "⚠ INCOMING STRONG GUST" : "⚠ INCOMING WIND LULL", bx + bw / 2, by + 16);
+      ctx.restore();
     }
 
     if (state.gearSlipBannerTimer > 0) {
@@ -1585,6 +1668,16 @@
       g.y = cy + Math.sin(g.angleRad) * meshDist + grav.y * 1.8;
 
       const aligned = g.notch === 0;
+      if (g.engageProgress > 0.72 && Math.abs(state.crankVelocity) > 0.15) {
+        const contactX = cx + Math.cos(g.angleRad) * (cr + 2);
+        const contactY = cy + Math.sin(g.angleRad) * (cr + 2);
+        ctx.save();
+        ctx.fillStyle = "rgba(126, 232, 245, 0.55)";
+        ctx.beginPath();
+        ctx.arc(contactX, contactY, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(g.x, g.y);
 
@@ -1994,6 +2087,17 @@
       ctx.fillRect(gx + 3, groundY - 22 * progress, w - gx, 22 * progress);
     }
 
+    // Gate timing window bar on Level 4+
+    const level = getCurrentLevel();
+    if (level.gateTimingEnabled && !isOpen) {
+      const p = 0.5 + 0.5 * Math.sin(state.gateWindowPhase);
+      const barY = groundY - gateH - 8;
+      ctx.fillStyle = "rgba(12, 22, 27, 0.9)";
+      ctx.fillRect(gx - 4, barY, gateW + 8, 5);
+      ctx.fillStyle = p >= 0.28 ? "#4fd198" : "#e96b6b";
+      ctx.fillRect(gx - 4, barY, (gateW + 8) * p, 5);
+    }
+
     ctx.fillStyle = isOpen ? "#4fd198" : rejectedMsg ? "#e96b6b" : "#f0cb85";
     ctx.font = "700 10px Inter, sans-serif";
     ctx.textAlign = "center";
@@ -2091,7 +2195,12 @@
       gust: "Strong Gust!",
       lull: "Gust Lull!"
     };
-    dom.windStateLabel.textContent = windLabels[state.windCondition] || "Steady Wind";
+    if (state.windWarningTimer > 0 && state.upcomingWindCondition) {
+      dom.windStateLabel.textContent =
+        state.upcomingWindCondition === "gust" ? "⚠ Gust Incoming!" : "⚠ Lull Incoming!";
+    } else {
+      dom.windStateLabel.textContent = windLabels[state.windCondition] || "Steady Wind";
+    }
     dom.windCard.classList.toggle("lull", state.windCondition === "lull");
     dom.windCard.classList.toggle("gust", state.windCondition === "gust");
     dom.windStateLabel.classList.toggle("lull-text", state.windCondition === "lull");
@@ -2241,12 +2350,18 @@
     dom.gateStatusBadge.classList.toggle("open", allGatesOpen);
     dom.gateStatusBadge.classList.toggle("rejected", !allGatesOpen && anyGateRejected);
 
+    const timingOk = isGateTimingOptimal(level);
     const anyGateReadyToTrigger =
-      (zoneA === "match" && !state.gateOpen) ||
-      (level.dualLaneEnabled && getVesselZone(level, "B") === "match" && !state.gateOpenB);
+      ((zoneA === "match" && !state.gateOpen) ||
+        (level.dualLaneEnabled && getVesselZone(level, "B") === "match" && !state.gateOpenB)) &&
+      timingOk;
     dom.openGateBtn.classList.toggle("ready", anyGateReadyToTrigger && !allGatesOpen);
     dom.openGateBtn.disabled = allGatesOpen;
-    dom.openGateBtn.textContent = allGatesOpen ? "Gates Open" : "Open Gate (G)";
+    dom.openGateBtn.textContent = allGatesOpen
+      ? "Gates Open"
+      : level.gateTimingEnabled && !timingOk
+      ? "Wait Timing..."
+      : "Open Gate (G)";
 
     dom.crankStateLabel.textContent =
       state.siphonFlow > 0
@@ -2415,6 +2530,7 @@
     // Dual-lane mode: Gate A and Gate B open independently when their vessel is in target range
     const zoneA = getVesselZone(level, "A");
     const zoneB = getVesselZone(level, "B");
+    const timingOk = isGateTimingOptimal(level);
     let openedAny = false;
     let rejectedAny = false;
 
@@ -2422,11 +2538,15 @@
     const tryGateB = targetGate === "B" || (targetGate === null && !state.gateOpenB);
 
     if (tryGateA && !state.gateOpen) {
-      if (zoneA === "match") {
+      if (zoneA === "match" && timingOk) {
         state.gateOpen = true;
         state.gateRejectedMsg = "";
         state.gateAttemptTimer = 0;
         openedAny = true;
+      } else if (zoneA === "match" && !timingOk) {
+        state.gateAttemptTimer = 0.75;
+        state.gateRejectedMsg = "TIMING";
+        rejectedAny = true;
       } else if (targetGate === "A" || zoneB !== "match") {
         state.gateAttemptTimer = 0.75;
         state.gateRejectedMsg = zoneA === "below" ? "LOW" : "HIGH";
@@ -2435,11 +2555,15 @@
     }
 
     if (tryGateB && !state.gateOpenB) {
-      if (zoneB === "match") {
+      if (zoneB === "match" && timingOk) {
         state.gateOpenB = true;
         state.gateRejectedMsgB = "";
         state.gateAttemptTimerB = 0;
         openedAny = true;
+      } else if (zoneB === "match" && !timingOk) {
+        state.gateAttemptTimerB = 0.75;
+        state.gateRejectedMsgB = "TIMING";
+        rejectedAny = true;
       } else if (targetGate === "B" || zoneA !== "match") {
         state.gateAttemptTimerB = 0.75;
         state.gateRejectedMsgB = zoneB === "below" ? "LOW" : "HIGH";
