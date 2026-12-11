@@ -288,6 +288,16 @@ body {
   box-shadow: 0 0 14px rgba(240, 203, 133, 0.28);
 }
 
+.metric-card.gravity-warn {
+  border-color: rgba(233, 145, 107, 0.75);
+  background: rgba(62, 39, 24, 0.65);
+}
+
+.metric-sub.warn-text {
+  color: #ffb87a;
+  font-weight: 700;
+}
+
 .btn-ghost.muted {
   color: var(--danger);
   border-color: rgba(233, 107, 107, 0.35);

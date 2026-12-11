@@ -72,62 +72,67 @@
     {
       id: 3,
       name: "Rotating Gravity",
-      kicker: "Phase 1 · Level 3",
+      kicker: "Phase 10 · Level 3",
       targetLevel: 0.78,
       targetLevelB: 0.68,
       targetTolerance: 0.045,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 13,
+      maxActions: 15,
       windBase: 0.1,
       windGustAmp: 0.28,
       windFreq: 0.9,
       siphonThreshold: 0.3,
-      siphonRate: 0.22,
+      siphonRate: 0.23,
       friction: 0.48,
-      impulsePower: 0.47,
+      impulsePower: 0.48,
       tutorialEnabled: false,
       dualLaneEnabled: true,
       gearPuzzleEnabled: true,
       gearNotches: [2, 1],
       gravityEnabled: true,
       gravityRotateEvery: 5,
-      windLabel: "Variable Crosswind",
-      scopeLabel: "Dual Lanes + Gravity Rotation",
+      windLabel: "Variable Crosswind & Lulls",
+      scopeLabel: "Rotating Clepsydra · 4-Way Gravity",
       mechanicKey: "rotating_gravity",
       description:
-        "Demands steady cadence to keep siphon pressure above threshold. Future phases add rotating vessel gravity.",
-      note: "Playable with Phase 1 core mechanics; rotating gravity vectors are slated for Phase 2."
+        "Master the rotating kinetic clepsydra: align gears [E], manage crank momentum through wind gusts, and adapt as gravity shifts 90° clockwise every 5 actions.",
+      note: "Watch for the 1-action gravity warning before each 90° shift; open both Gate A & Gate B [G] when vessels match."
     },
     {
       id: 4,
       name: "Gust and Gear Challenge",
-      kicker: "Phase 1 · Level 4",
+      kicker: "Phase 11 · Level 4",
       targetLevel: 0.82,
       targetLevelB: 0.65,
       targetTolerance: 0.045,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 13,
-      windBase: -0.04,
-      windGustAmp: 0.42,
-      windFreq: 1.15,
-      siphonThreshold: 0.32,
-      siphonRate: 0.22,
-      friction: 0.5,
-      impulsePower: 0.49,
+      maxActions: 15,
+      windBase: -0.02,
+      windGustAmp: 0.44,
+      windFreq: 1.18,
+      siphonThreshold: 0.31,
+      siphonRate: 0.24,
+      friction: 0.49,
+      impulsePower: 0.5,
       tutorialEnabled: false,
       dualLaneEnabled: true,
       gearPuzzleEnabled: true,
       gearNotches: [1, 2, 3],
+      gearJamEnabled: true,
+      gustFrontEnabled: true,
+      shortLulls: true,
       gravityEnabled: true,
       gravityRotateEvery: 5,
-      windLabel: "Strong Head/Tailwind Gusts",
-      scopeLabel: "Dual Lanes + Gusts + Gravity",
+      windLabel: "Moving Gust Fronts & Short Lulls",
+      scopeLabel: "3-Gear Timing · Moving Gusts · Gravity",
       mechanicKey: "gust_gear",
       description:
-        "Time your impulses with positive wind gusts instead of fighting headwinds. Future phases add variable gear ratios.",
-      note: "Playable with Phase 1 core mechanics; gear-ratio shifting is slated for Phase 3."
+        "Ride sweeping wind gust fronts while managing 3 kinetic gears. Short gust lulls and occasional gear slips on gravity shifts test your timing!",
+      note: "Align all 3 gears [E], time impulses with moving gust fronts, and open both Gate A & Gate B [G].",
+      winTitle: "Gust & Gear Mastered!",
+      winDesc: "You tamed the sweeping gust fronts and 3-gear timing locks to unlock Level 5."
     },
     {
       id: 5,
@@ -255,6 +260,9 @@
     targetWindForce: 0,
     windCondition: "steady", // "calm" | "steady" | "gust" | "lull"
     windPhaseTimer: 4,
+    gustFrontX: -0.25,
+    gustFrontCooldown: 3.5,
+    gearSlipBannerTimer: 0,
     sculpturePhase: 0,
     sculptureSpeed: 1,
     lullBannerAlpha: 0,
@@ -519,6 +527,9 @@
     state.targetWindForce = level.windBase;
     state.windCondition = "steady";
     state.windPhaseTimer = 4.2;
+    state.gustFrontX = -0.25;
+    state.gustFrontCooldown = 3.5;
+    state.gearSlipBannerTimer = 0;
     state.sculpturePhase = 0;
     state.sculptureSpeed = 1;
     state.lullBannerAlpha = 0;
@@ -1027,6 +1038,7 @@
     ctx.clearRect(0, 0, w, h);
 
     drawBackdropGrid(w, h);
+    drawRotatingClepsydraBackdrop();
     drawWindStreams(w, h);
     drawWindTurbine(w, h);
     drawAqueductReservoir(w, h);
@@ -1039,7 +1051,83 @@
     drawGravityNotification(w);
   }
 
+  function drawRotatingClepsydraBackdrop() {
+    const level = getCurrentLevel();
+    if (level.id < 3) return;
+    const { crankX: cx, crankY: cy, crankRadius: r } = state.geometry;
+    const outerR = r + 58;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(state.gravityAngle);
+
+    // Grand astrolabe / rotating clepsydra ring
+    ctx.strokeStyle = "rgba(212, 169, 98, 0.22)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(126, 232, 245, 0.14)";
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR - 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rotating gravity-sensitive escapement balance arms
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i * Math.PI) / 2;
+      ctx.strokeStyle = i === 0 ? "rgba(240, 203, 133, 0.55)" : "rgba(212, 169, 98, 0.22)";
+      ctx.lineWidth = i === 0 ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (outerR - 18), Math.sin(a) * (outerR - 18));
+      ctx.lineTo(Math.cos(a) * (outerR + 8), Math.sin(a) * (outerR + 8));
+      ctx.stroke();
+    }
+
+    // Active gravity pointer notch at bottom of rotating frame
+    ctx.fillStyle = "rgba(240, 203, 133, 0.7)";
+    ctx.beginPath();
+    ctx.arc(0, outerR, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawGravityNotification(w) {
+    const level = getCurrentLevel();
+    // Advance warning 1 action before gravity rotates
+    const rotateEvery = level.gravityRotateEvery || 5;
+    if (
+      level.gravityEnabled &&
+      state.phase === "playing" &&
+      !areAllGatesOpen(level) &&
+      state.gravityActionCounter === rotateEvery - 1 &&
+      state.gravityBannerTimer <= 0
+    ) {
+      ctx.save();
+      const pulse = 0.72 + Math.sin(state.time * 6) * 0.25;
+      ctx.globalAlpha = pulse;
+      const bw = 266;
+      const bh = 28;
+      const bx = w / 2 - bw / 2;
+      const by = 54;
+      ctx.fillStyle = "rgba(60, 34, 20, 0.9)";
+      ctx.strokeStyle = "#ffb87a";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffd1a3";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("⚠ GRAVITY SHIFT ON NEXT ACTION", w / 2, by + 18);
+      ctx.restore();
+      return;
+    }
+
     if (state.gravityBannerTimer <= 0) return;
     const alpha = Math.min(1, state.gravityBannerTimer * 1.4);
     ctx.save();
@@ -2038,13 +2126,20 @@
     const dirKey = GRAVITY_DIRECTIONS[state.gravityIndex];
     dom.gravityValue.textContent = GRAVITY_LABELS[dirKey];
     dom.gravityArrow.style.transform = `rotate(${state.gravityIndex * 90}deg)`;
+    const rotateEvery = level.gravityRotateEvery || 5;
+    const isGravityWarning =
+      level.gravityEnabled && state.gravityActionCounter === rotateEvery - 1 && state.phase === "playing";
     if (level.gravityEnabled) {
-      const remaining = (level.gravityRotateEvery || 5) - state.gravityActionCounter;
-      dom.gravityCounterValue.textContent = `Shift in ${remaining} / ${level.gravityRotateEvery || 5}`;
+      const remaining = rotateEvery - state.gravityActionCounter;
+      dom.gravityCounterValue.textContent = isGravityWarning
+        ? "⚠ Shift NEXT action!"
+        : `Shift in ${remaining} / ${rotateEvery}`;
     } else {
-      dom.gravityCounterValue.textContent = "Fixed (L1–L2)";
+      dom.gravityCounterValue.textContent = "Fixed (L1)";
     }
     dom.gravityCard.classList.toggle("shifted", state.gravityBannerTimer > 0.6);
+    dom.gravityCard.classList.toggle("gravity-warn", isGravityWarning && state.gravityBannerTimer <= 0);
+    dom.gravityCounterValue.classList.toggle("warn-text", isGravityWarning);
 
     const allGatesOpen = areAllGatesOpen(level);
     const anyGateRejected = Boolean(state.gateRejectedMsg || state.gateRejectedMsgB);
