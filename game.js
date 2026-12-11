@@ -14,6 +14,9 @@
       name: "Clepsydra Basics",
       kicker: "Phase 1 · Level 1",
       targetLevel: 0.75,
+      targetTolerance: 0.05,
+      minLevel: 0,
+      maxLevel: 1,
       maxActions: 12,
       windBase: 0.28,
       windGustAmp: 0.14,
@@ -35,6 +38,9 @@
       name: "Split Siphon Lanes",
       kicker: "Phase 1 · Level 2",
       targetLevel: 0.8,
+      targetTolerance: 0.05,
+      minLevel: 0,
+      maxLevel: 1,
       maxActions: 11,
       windBase: 0.2,
       windGustAmp: 0.22,
@@ -56,6 +62,9 @@
       name: "Rotating Gravity",
       kicker: "Phase 1 · Level 3",
       targetLevel: 0.82,
+      targetTolerance: 0.04,
+      minLevel: 0,
+      maxLevel: 1,
       maxActions: 10,
       windBase: 0.1,
       windGustAmp: 0.28,
@@ -77,6 +86,9 @@
       name: "Gust and Gear Challenge",
       kicker: "Phase 1 · Level 4",
       targetLevel: 0.85,
+      targetTolerance: 0.04,
+      minLevel: 0,
+      maxLevel: 1,
       maxActions: 10,
       windBase: -0.04,
       windGustAmp: 0.42,
@@ -98,6 +110,9 @@
       name: "Grand Kinetic Clepsydra",
       kicker: "Phase 1 · Level 5",
       targetLevel: 0.9,
+      targetTolerance: 0.035,
+      minLevel: 0,
+      maxLevel: 1,
       maxActions: 9,
       windBase: 0.02,
       windGustAmp: 0.46,
@@ -131,9 +146,13 @@
     crankRpmValue: document.getElementById("crankRpmValue"),
     flowStatusValue: document.getElementById("flowStatusValue"),
     vesselValue: document.getElementById("vesselValue"),
+    vesselTargetValue: document.getElementById("vesselTargetValue"),
+    vesselTargetBand: document.getElementById("vesselTargetBand"),
     vesselBarFill: document.getElementById("vesselBarFill"),
     vesselTargetMarker: document.getElementById("vesselTargetMarker"),
+    vesselZoneLabel: document.getElementById("vesselZoneLabel"),
     gateStatusBadge: document.getElementById("gateStatusBadge"),
+    openGateBtn: document.getElementById("openGateBtn"),
     startBtn: document.getElementById("startBtn"),
     restartBtn: document.getElementById("restartBtn"),
     levelInfoBtn: document.getElementById("levelInfoBtn"),
@@ -185,10 +204,14 @@
     windForce: 0,
     siphonFlow: 0,
     vesselLevel: 0,
+    displayVesselLevel: 0,
+    waterWaveAmp: 0.8,
     actionsLeft: 12,
     actionsUsed: 0,
     gateOpen: false,
     gateProgress: 0,
+    gateAttemptTimer: 0,
+    gateRejectedMsg: "",
     winCelebrationTimer: 0,
     winOverlayShown: false,
     crankHovered: false,
@@ -221,6 +244,21 @@
     return LEVELS[state.levelIndex];
   }
 
+  function getTargetRange(level) {
+    const tol = level.targetTolerance || 0.05;
+    return {
+      min: Math.max(level.minLevel ?? 0, level.targetLevel - tol),
+      max: Math.min(level.maxLevel ?? 1, level.targetLevel + tol)
+    };
+  }
+
+  function getVesselZone(level) {
+    const range = getTargetRange(level);
+    if (state.vesselLevel < range.min) return "below";
+    if (state.vesselLevel > range.max) return "above";
+    return "match";
+  }
+
   // ============================================================================
   // 4. INITIALIZATION & LEVEL MANAGEMENT
   // ============================================================================
@@ -246,10 +284,14 @@
     state.windForce = level.windBase;
     state.siphonFlow = 0;
     state.vesselLevel = 0;
+    state.displayVesselLevel = 0;
+    state.waterWaveAmp = 0.8;
     state.actionsLeft = level.maxActions;
     state.actionsUsed = 0;
     state.gateOpen = false;
     state.gateProgress = 0;
+    state.gateAttemptTimer = 0;
+    state.gateRejectedMsg = "";
     state.winCelebrationTimer = 0;
     state.winOverlayShown = false;
     state.crankPulseFlash = 0;
@@ -414,13 +456,14 @@
       state.peakRpm = currentRpm;
     }
 
-    // Siphon flow activates only when clockwise momentum meets threshold
+    // Siphon flow activates when clockwise momentum meets threshold;
+    // CCW momentum past threshold gently drains excess water for target recovery.
     if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
       state.siphonFlow = Math.max(0.12, Math.min(1.3, effectiveRatio));
       state.vesselLevel = Math.min(
-        1,
+        level.maxLevel ?? 1,
         state.vesselLevel + state.siphonFlow * level.siphonRate * dt
       );
 
@@ -436,15 +479,28 @@
           speed: 0.25 + Math.random() * 0.35
         });
       }
+    } else if (state.crankVelocity <= -level.siphonThreshold && !state.gateOpen && state.vesselLevel > 0) {
+      const reverseRatio =
+        (Math.abs(state.crankVelocity) - level.siphonThreshold) / (1.15 - level.siphonThreshold);
+      state.siphonFlow = -Math.max(0.1, Math.min(0.85, reverseRatio));
+      state.vesselLevel = Math.max(
+        level.minLevel ?? 0,
+        state.vesselLevel + state.siphonFlow * (level.siphonRate * 0.65) * dt
+      );
     } else {
       state.siphonFlow = 0;
     }
+
+    // Smooth water rising and settling animation
+    state.displayVesselLevel += (state.vesselLevel - state.displayVesselLevel) * Math.min(1, dt * 8);
+    const targetWave = state.siphonFlow !== 0 ? 3.2 : 0.7;
+    state.waterWaveAmp += (targetWave - state.waterWaveAmp) * Math.min(1, dt * 4);
 
     // Update vessel rising bubbles
     for (let i = state.bubbles.length - 1; i >= 0; i -= 1) {
       const b = state.bubbles[i];
       b.ry -= b.speed * dt;
-      if (b.ry < 1 - state.vesselLevel + 0.04) {
+      if (b.ry < 1 - state.displayVesselLevel + 0.04) {
         state.bubbles.splice(i, 1);
       }
     }
@@ -467,11 +523,12 @@
       updateTutorialUI();
     }
 
-    // Check gate opening (win)
-    if (!state.gateOpen && state.vesselLevel >= level.targetLevel) {
-      state.gateOpen = true;
-      state.winCelebrationTimer = 0;
-      updateHUD();
+    // Gate opening / failed-timing closing animation
+    if (state.gateAttemptTimer > 0) {
+      state.gateAttemptTimer = Math.max(0, state.gateAttemptTimer - dt);
+      if (state.gateAttemptTimer === 0) {
+        state.gateRejectedMsg = "";
+      }
     }
 
     if (state.gateOpen) {
@@ -482,14 +539,21 @@
         state.phase = "won";
         updateOverlayUI();
       }
-    } else if (
-      state.actionsLeft <= 0 &&
-      state.crankVelocity < level.siphonThreshold &&
-      state.vesselLevel < level.targetLevel
-    ) {
-      // Out of actions and insufficient momentum to continue siphoning
-      state.phase = "lost";
-      updateOverlayUI();
+    } else {
+      // Animate gate closing (or brief rattle lift during rejected timing attempt)
+      const targetClosedProgress = state.gateAttemptTimer > 0.45 ? 0.18 : 0;
+      state.gateProgress += (targetClosedProgress - state.gateProgress) * Math.min(1, dt * 10);
+
+      const zone = getVesselZone(level);
+      if (
+        state.actionsLeft <= 0 &&
+        Math.abs(state.crankVelocity) < level.siphonThreshold &&
+        zone !== "match"
+      ) {
+        // Out of actions and insufficient momentum to reach target range
+        state.phase = "lost";
+        updateOverlayUI();
+      }
     }
 
     updateHUD();
@@ -672,12 +736,14 @@
     ctx.lineWidth = 8;
     ctx.stroke();
 
-    // Flowing water stream when active
-    if (state.siphonFlow > 0) {
-      ctx.strokeStyle = "#5be0f2";
-      ctx.lineWidth = 5;
+    // Flowing water stream when active (forward CW or reverse CCW)
+    if (state.siphonFlow !== 0) {
+      const flowSpeed = Math.abs(state.siphonFlow);
+      const flowDir = state.siphonFlow > 0 ? 1 : -1;
+      ctx.strokeStyle = state.siphonFlow > 0 ? "#5be0f2" : "#e9916b";
+      ctx.lineWidth = Math.min(7, 3.5 + flowSpeed * 2.6);
       ctx.setLineDash([14, 10]);
-      ctx.lineDashOffset = -state.time * (95 + state.siphonFlow * 110);
+      ctx.lineDashOffset = -flowDir * state.time * (95 + flowSpeed * 115);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -712,7 +778,10 @@
 
     // Impulse flash ring
     if (state.crankPulseFlash > 0) {
-      ctx.strokeStyle = `rgba(126, 232, 245, ${state.crankPulseFlash * 0.7})`;
+      ctx.strokeStyle =
+        state.crankPulseDir > 0
+          ? `rgba(126, 232, 245, ${state.crankPulseFlash * 0.75})`
+          : `rgba(233, 145, 107, ${state.crankPulseFlash * 0.75})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(cx, cy, r + 14 + (1 - state.crankPulseFlash) * 22, 0, Math.PI * 2);
@@ -770,21 +839,41 @@
     ctx.fill();
     ctx.restore();
 
-    // Label below crank
+    // Label & floating action feedback below/above crank
     ctx.save();
-    ctx.fillStyle = isPumping ? "#4fd198" : "#98b0b6";
+    ctx.fillStyle = isPumping
+      ? "#4fd198"
+      : state.crankVelocity <= -level.siphonThreshold
+      ? "#e9916b"
+      : "#98b0b6";
     ctx.font = "600 11px Inter, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      isPumping ? "SIPHON ACTIVE" : "CLICK CRANK / SPACE TO PUMP",
+      isPumping
+        ? "SIPHON FLOWING (CW)"
+        : state.crankVelocity <= -level.siphonThreshold
+        ? "REVERSE DRAIN (CCW)"
+        : "DRAG CRANK OR SPACE / A-D",
       cx,
       cy + r + 32
     );
+
+    for (const fb of state.actionFeedbacks) {
+      const yOffset = (1 - fb.life) * 24;
+      ctx.fillStyle =
+        fb.dir > 0
+          ? `rgba(126, 232, 245, ${fb.life})`
+          : `rgba(233, 145, 107, ${fb.life})`;
+      ctx.font = "700 13px Inter, sans-serif";
+      ctx.fillText(fb.text, cx, cy - r - 18 - yOffset);
+    }
     ctx.restore();
   }
 
   function drawReceivingVessel(w, h) {
     const level = getCurrentLevel();
+    const range = getTargetRange(level);
+    const zone = getVesselZone(level);
     const vx = w * 0.67;
     const vy = h * 0.33;
     const vw = Math.min(118, w * 0.15);
@@ -793,35 +882,66 @@
     ctx.save();
     // Vessel glass body
     ctx.fillStyle = "rgba(15, 30, 36, 0.78)";
-    ctx.strokeStyle = "rgba(154, 198, 206, 0.55)";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle =
+      zone === "match"
+        ? "rgba(79, 209, 152, 0.85)"
+        : zone === "above"
+        ? "rgba(233, 107, 107, 0.78)"
+        : "rgba(154, 198, 206, 0.55)";
+    ctx.lineWidth = zone === "match" ? 3 : 2.5;
     ctx.beginPath();
     ctx.roundRect(vx, vy, vw, vh, 10);
     ctx.fill();
     ctx.stroke();
 
-    // Water fill
-    const fillH = Math.max(0, (vh - 8) * state.vesselLevel);
+    // Target range shaded zone on vessel
+    const rangeTopY = vy + vh - (vh - 8) * range.max - 4;
+    const rangeBotY = vy + vh - (vh - 8) * range.min - 4;
+    ctx.fillStyle = zone === "match" ? "rgba(79, 209, 152, 0.22)" : "rgba(79, 209, 152, 0.12)";
+    ctx.fillRect(vx + 3, rangeTopY, vw - 6, Math.max(4, rangeBotY - rangeTopY));
+
+    // Water fill (animated rising & settling)
+    const fillH = Math.max(0, (vh - 8) * state.displayVesselLevel);
     if (fillH > 0) {
       const waterTop = vy + vh - 4 - fillH;
       const grad = ctx.createLinearGradient(0, waterTop, 0, vy + vh);
-      grad.addColorStop(0, "rgba(126, 232, 245, 0.85)");
-      grad.addColorStop(1, "rgba(29, 141, 163, 0.92)");
+      if (zone === "match") {
+        grad.addColorStop(0, "rgba(126, 245, 196, 0.88)");
+        grad.addColorStop(1, "rgba(38, 163, 118, 0.94)");
+      } else if (zone === "above") {
+        grad.addColorStop(0, "rgba(245, 156, 126, 0.88)");
+        grad.addColorStop(1, "rgba(186, 74, 74, 0.94)");
+      } else {
+        grad.addColorStop(0, "rgba(126, 232, 245, 0.85)");
+        grad.addColorStop(1, "rgba(29, 141, 163, 0.92)");
+      }
       ctx.fillStyle = grad;
 
       ctx.beginPath();
       ctx.moveTo(vx + 4, vy + vh - 4);
       ctx.lineTo(vx + 4, waterTop);
       for (let x = 4; x <= vw - 4; x += 6) {
-        const wave = Math.sin(state.time * 4.5 + x * 0.12) * 2.2;
+        const wave = Math.sin(state.time * 4.5 + x * 0.12) * state.waterWaveAmp;
         ctx.lineTo(vx + x, waterTop + wave);
       }
       ctx.lineTo(vx + vw - 4, vy + vh - 4);
       ctx.closePath();
       ctx.fill();
+
+      // Rising bubbles inside vessel
+      ctx.fillStyle = "rgba(235, 252, 255, 0.55)";
+      for (const b of state.bubbles) {
+        const bx = vx + 6 + b.rx * (vw - 12);
+        const by = vy + 4 + b.ry * (vh - 8);
+        if (by > waterTop + 4) {
+          ctx.beginPath();
+          ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
-    // Graduated ticks
+    // Graduated ticks + MIN / MAX labels
     ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
     ctx.lineWidth = 1;
     for (let i = 1; i <= 4; i += 1) {
@@ -831,10 +951,14 @@
       ctx.lineTo(vx + 16, ty);
       ctx.stroke();
     }
+    ctx.fillStyle = "rgba(152, 176, 182, 0.85)";
+    ctx.font = "600 9px Inter, sans-serif";
+    ctx.fillText("MAX 100%", vx + 6, vy + 14);
+    ctx.fillText("MIN 0%", vx + 6, vy + vh - 8);
 
-    // Target level line
+    // Target center line & range brackets
     const targetY = vy + vh - (vh - 8) * level.targetLevel - 4;
-    ctx.strokeStyle = state.gateOpen ? "#4fd198" : "#f0cb85";
+    ctx.strokeStyle = zone === "match" || state.gateOpen ? "#4fd198" : "#f0cb85";
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
@@ -843,13 +967,17 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = state.gateOpen ? "#4fd198" : "#f0cb85";
+    ctx.fillStyle = zone === "match" || state.gateOpen ? "#4fd198" : "#f0cb85";
     ctx.font = "700 11px Inter, sans-serif";
-    ctx.fillText(`TARGET ${Math.round(level.targetLevel * 100)}%`, vx, targetY - 6);
+    ctx.fillText(
+      `TARGET ${Math.round(range.min * 100)}–${Math.round(range.max * 100)}%`,
+      vx,
+      rangeTopY - 6
+    );
 
     ctx.fillStyle = "#98b0b6";
     ctx.font = "600 11px Inter, sans-serif";
-    ctx.fillText("CLEPSYDRA VESSEL", vx, vy - 10);
+    ctx.fillText(`VESSEL (${Math.round(state.vesselLevel * 100)}%)`, vx, vy - 10);
     ctx.restore();
   }
 
@@ -859,30 +987,36 @@
     const gateH = 96;
     const gateW = 24;
     const slideOffset = state.gateProgress * 64;
+    const rattleX =
+      state.gateAttemptTimer > 0 ? Math.sin(state.time * 55) * 2.5 * state.gateAttemptTimer : 0;
 
     ctx.save();
     // Gate frame
     ctx.fillStyle = "#22363e";
-    ctx.strokeStyle = "#d4a962";
+    ctx.strokeStyle = state.gateRejectedMsg ? "#e96b6b" : "#d4a962";
     ctx.lineWidth = 2;
     ctx.fillRect(gx - 6, groundY - gateH - 12, gateW + 12, gateH + 12);
     ctx.strokeRect(gx - 6, groundY - gateH - 12, gateW + 12, gateH + 12);
 
     // Sliding brass gate plate
-    ctx.fillStyle = state.gateOpen ? "#4fd198" : "#c8744b";
-    ctx.fillRect(gx, groundY - gateH - slideOffset, gateW, gateH);
+    ctx.fillStyle = state.gateOpen ? "#4fd198" : state.gateRejectedMsg ? "#e96b6b" : "#c8744b";
+    ctx.fillRect(gx + rattleX, groundY - gateH - slideOffset, gateW, gateH);
 
     // Outflow stream when open
-    if (state.gateProgress > 0.15) {
+    if (state.gateOpen && state.gateProgress > 0.15) {
       ctx.fillStyle = "rgba(91, 224, 242, 0.75)";
       ctx.fillRect(gx + 4, groundY - 26 * state.gateProgress, w - gx, 26 * state.gateProgress);
     }
 
-    ctx.fillStyle = state.gateOpen ? "#4fd198" : "#f0cb85";
+    ctx.fillStyle = state.gateOpen ? "#4fd198" : state.gateRejectedMsg ? "#e96b6b" : "#f0cb85";
     ctx.font = "700 11px Inter, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      state.gateOpen ? "GATE OPEN" : "GATE LOCKED",
+      state.gateOpen
+        ? "GATE OPEN"
+        : state.gateRejectedMsg
+        ? `LOCKED (${state.gateRejectedMsg})`
+        : "CLICK GATE / [G]",
       gx + gateW / 2,
       groundY - gateH - 20
     );
@@ -905,6 +1039,8 @@
   // ============================================================================
   function updateHUD() {
     const level = getCurrentLevel();
+    const range = getTargetRange(level);
+    const zone = getVesselZone(level);
     const windKt = (state.windForce * 18).toFixed(1);
     const windPct = Math.max(0, Math.min(100, (state.windForce + 0.6) / 1.2 * 100));
 
@@ -913,20 +1049,77 @@
     dom.windArrow.style.color = state.windForce >= 0 ? "#7ee8f5" : "#e9916b";
     dom.windBarFill.style.width = `${windPct}%`;
 
-    dom.actionsValue.textContent = `${state.actionsLeft} / ${level.maxActions}`;
-    const rpm = Math.round(state.crankVelocity * 120);
-    dom.crankRpmValue.textContent = `${rpm} RPM`;
+    // Crank Momentum & Water-Flow HUD
+    const momPct = Math.round((state.crankVelocity / 1.5) * 100);
+    const momBarPct = Math.min(100, Math.abs(momPct));
+    const thresholdPct = Math.round((level.siphonThreshold / 1.5) * 100);
+    const dirLabel =
+      state.crankVelocity > 0.02 ? "CW" : state.crankVelocity < -0.02 ? "CCW" : "Idle";
 
+    dom.momentumValue.textContent = `${momPct > 0 ? "+" : ""}${momPct}% (${dirLabel})`;
+    dom.momentumBarFill.style.width = `${momBarPct}%`;
+    dom.momentumBarFill.classList.toggle("active", state.siphonFlow > 0);
+    dom.momentumBarFill.classList.toggle("reverse", state.crankVelocity < -0.02);
+    dom.momentumThresholdMarker.style.left = `${thresholdPct}%`;
+
+    dom.actionsValue.textContent = `${state.actionsLeft} / ${level.maxActions}`;
+    const rpm = Math.round(Math.abs(state.crankVelocity) * 120);
+    const flowText =
+      state.siphonFlow > 0
+        ? `Flow: ${(state.siphonFlow * 2.4).toFixed(1)} L/s`
+        : state.siphonFlow < 0
+        ? "Flow: Reverse Drain"
+        : "Flow: Stopped";
+    dom.crankRpmValue.textContent = `${rpm} RPM · ${flowText}`;
+    dom.flowStatusValue.textContent =
+      state.siphonFlow > 0
+        ? "Siphon: Active"
+        : state.siphonFlow < 0
+        ? "Siphon: Draining"
+        : "Siphon: Low Momentum";
+
+    // Vessel Level & Target Range HUD
     const vesselPct = Math.round(state.vesselLevel * 100);
     dom.vesselValue.textContent = `${vesselPct}%`;
+    dom.vesselTargetValue.textContent = `Target ${Math.round(range.min * 100)}–${Math.round(
+      range.max * 100
+    )}%`;
     dom.vesselBarFill.style.width = `${vesselPct}%`;
+    dom.vesselBarFill.classList.toggle("match", zone === "match");
+    dom.vesselBarFill.classList.toggle("above", zone === "above");
+    dom.vesselTargetBand.style.left = `${Math.round(range.min * 100)}%`;
+    dom.vesselTargetBand.style.width = `${Math.max(2, Math.round((range.max - range.min) * 100))}%`;
     dom.vesselTargetMarker.style.left = `${Math.round(level.targetLevel * 100)}%`;
 
-    dom.gateStatusBadge.textContent = state.gateOpen ? "OPEN" : "LOCKED";
+    dom.vesselZoneLabel.textContent =
+      zone === "match"
+        ? "In Target Range — Ready!"
+        : zone === "above"
+        ? "Above Target (Use CCW)"
+        : "Below Target";
+    dom.vesselZoneLabel.classList.toggle("zone-match", zone === "match");
+    dom.vesselZoneLabel.classList.toggle("zone-above", zone === "above");
+
+    // Gate Status & Inline Trigger
+    dom.gateStatusBadge.textContent = state.gateOpen
+      ? "OPEN"
+      : state.gateRejectedMsg
+      ? state.gateRejectedMsg
+      : "LOCKED";
     dom.gateStatusBadge.classList.toggle("open", state.gateOpen);
+    dom.gateStatusBadge.classList.toggle("rejected", Boolean(state.gateRejectedMsg));
+    dom.openGateBtn.classList.toggle("ready", zone === "match" && !state.gateOpen);
+    dom.openGateBtn.disabled = state.gateOpen;
+    dom.openGateBtn.textContent = state.gateOpen ? "Gate Open" : "Open Gate (G)";
 
     dom.crankStateLabel.textContent =
-      state.siphonFlow > 0 ? "Siphoning" : rpm > 0 ? "Coasting" : "Idle";
+      state.siphonFlow > 0
+        ? "Siphoning"
+        : state.siphonFlow < 0
+        ? "Draining"
+        : rpm > 0
+        ? "Coasting"
+        : "Idle";
 
     if (state.phase === "playing") {
       dom.startBtn.textContent = "Pause";
@@ -977,9 +1170,9 @@
     if (!shouldShow) return;
 
     const steps = {
-      1: "Click the central crank (or press Space) to build rotational momentum.",
-      2: "Keep crank RPM above the green ring so the siphon pumps water into the vessel.",
-      3: "Reach the glowing target line before your Actions Left reach zero!"
+      1: "Click/drag the crank CW (or press Space / D) to build momentum.",
+      2: "Keep CW momentum above the green threshold so water flows into the vessel.",
+      3: "Stop inside the green target range (70–80%), then press G or click Open Gate!"
     };
     dom.tutorialStepPill.textContent = `Step ${state.tutorialStep}/3`;
     dom.tutorialText.textContent = steps[state.tutorialStep] || steps[3];
@@ -1049,6 +1242,25 @@
   // ============================================================================
   // 8. INPUT HANDLERS (Mouse, Touch, Keyboard)
   // ============================================================================
+  function attemptOpenGate() {
+    if (state.phase !== "playing" || state.gateOpen) {
+      return;
+    }
+    const level = getCurrentLevel();
+    const zone = getVesselZone(level);
+    if (zone === "match") {
+      state.gateOpen = true;
+      state.gateRejectedMsg = "";
+      state.gateAttemptTimer = 0;
+      state.winCelebrationTimer = 0;
+    } else {
+      state.gateOpen = false;
+      state.gateAttemptTimer = 0.75;
+      state.gateRejectedMsg = zone === "below" ? "TOO LOW" : "TOO HIGH";
+    }
+    updateHUD();
+  }
+
   function isPointOnCrank(clientX, clientY) {
     const rect = dom.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
@@ -1058,11 +1270,29 @@
     return Math.hypot(dx, dy) <= state.geometry.crankRadius + 24;
   }
 
+  function isPointOnGate(clientX, clientY) {
+    const rect = dom.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const gx = state.geometry.width * 0.85;
+    const groundY = state.geometry.height - 42;
+    return x >= gx - 16 && x <= gx + 42 && y >= groundY - 120 && y <= groundY;
+  }
+
+  function getPointerAngleFromCrank(clientX, clientY) {
+    const rect = dom.canvas.getBoundingClientRect();
+    return Math.atan2(
+      clientY - rect.top - state.geometry.crankY,
+      clientX - rect.left - state.geometry.crankX
+    );
+  }
+
   function bindEvents() {
     window.addEventListener("resize", resizeCanvas);
 
     dom.startBtn.addEventListener("click", startGame);
     dom.restartBtn.addEventListener("click", restartLevel);
+    dom.openGateBtn.addEventListener("click", attemptOpenGate);
 
     dom.overlayPrimaryBtn.addEventListener("click", () => {
       if (state.phase === "won" || state.phase === "lost") {
@@ -1078,34 +1308,64 @@
       }
     });
 
-    // Pump button mouse/touch
-    const startHoldPump = (e) => {
+    // Pump buttons (CW and CCW) mouse/touch
+    const startHoldPump = (btnEl, dir) => (e) => {
       e.preventDefault();
-      dom.pumpBtn.classList.add("pressed");
-      triggerCrankImpulse();
+      btnEl.classList.add("pressed");
+      triggerCrankImpulse(dir);
       state.holdActive = true;
+      state.holdDirection = dir;
       state.holdTimer = 0;
     };
     const stopHoldPump = () => {
       dom.pumpBtn.classList.remove("pressed");
+      dom.pumpCcwBtn.classList.remove("pressed");
       state.holdActive = false;
       state.holdTimer = 0;
     };
 
-    dom.pumpBtn.addEventListener("pointerdown", startHoldPump);
-    window.addEventListener("pointerup", stopHoldPump);
-    window.addEventListener("pointercancel", stopHoldPump);
+    dom.pumpBtn.addEventListener("pointerdown", startHoldPump(dom.pumpBtn, 1));
+    dom.pumpCcwBtn.addEventListener("pointerdown", startHoldPump(dom.pumpCcwBtn, -1));
+    window.addEventListener("pointerup", () => {
+      stopHoldPump();
+      if (state.isDraggingCrank && !state.dragTriggered) {
+        triggerCrankImpulse(1);
+      }
+      state.isDraggingCrank = false;
+    });
+    window.addEventListener("pointercancel", () => {
+      stopHoldPump();
+      state.isDraggingCrank = false;
+    });
 
-    // Canvas crank interaction
+    // Canvas crank drag/click & gate click interaction
     dom.canvas.addEventListener("pointermove", (e) => {
       state.crankHovered = isPointOnCrank(e.clientX, e.clientY);
+      if (state.isDraggingCrank) {
+        const angle = getPointerAngleFromCrank(e.clientX, e.clientY);
+        let delta = angle - state.dragLastAngle;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        state.dragLastAngle = angle;
+        state.dragAccumAngle += delta;
+
+        if (Math.abs(state.dragAccumAngle) >= 0.34) {
+          const dir = state.dragAccumAngle > 0 ? 1 : -1;
+          triggerCrankImpulse(dir);
+          state.dragAccumAngle = 0;
+          state.dragTriggered = true;
+        }
+      }
     });
 
     dom.canvas.addEventListener("pointerdown", (e) => {
       if (isPointOnCrank(e.clientX, e.clientY)) {
-        triggerCrankImpulse();
-        state.holdActive = true;
-        state.holdTimer = 0;
+        state.isDraggingCrank = true;
+        state.dragLastAngle = getPointerAngleFromCrank(e.clientX, e.clientY);
+        state.dragAccumAngle = 0;
+        state.dragTriggered = false;
+      } else if (isPointOnGate(e.clientX, e.clientY)) {
+        attemptOpenGate();
       }
     });
 
@@ -1154,11 +1414,36 @@
         return;
       }
 
-      if (e.code === "Space" || e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+      if (
+        e.code === "Space" ||
+        e.key === "w" ||
+        e.key === "W" ||
+        e.key === "d" ||
+        e.key === "D" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowRight"
+      ) {
         e.preventDefault();
         if (!e.repeat) {
           dom.pumpBtn.classList.add("pressed");
-          triggerCrankImpulse();
+          triggerCrankImpulse(1);
+        }
+      } else if (
+        e.key === "a" ||
+        e.key === "A" ||
+        e.key === "q" ||
+        e.key === "Q" ||
+        e.key === "ArrowLeft"
+      ) {
+        e.preventDefault();
+        if (!e.repeat) {
+          dom.pumpCcwBtn.classList.add("pressed");
+          triggerCrankImpulse(-1);
+        }
+      } else if (e.key === "g" || e.key === "G" || e.key === "Enter") {
+        if (state.phase === "playing") {
+          e.preventDefault();
+          attemptOpenGate();
         }
       } else if (e.key === "r" || e.key === "R") {
         restartLevel();
@@ -1172,8 +1457,24 @@
     });
 
     window.addEventListener("keyup", (e) => {
-      if (e.code === "Space" || e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+      if (
+        e.code === "Space" ||
+        e.key === "w" ||
+        e.key === "W" ||
+        e.key === "d" ||
+        e.key === "D" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowRight"
+      ) {
         dom.pumpBtn.classList.remove("pressed");
+      } else if (
+        e.key === "a" ||
+        e.key === "A" ||
+        e.key === "q" ||
+        e.key === "Q" ||
+        e.key === "ArrowLeft"
+      ) {
+        dom.pumpCcwBtn.classList.remove("pressed");
       }
     });
   }

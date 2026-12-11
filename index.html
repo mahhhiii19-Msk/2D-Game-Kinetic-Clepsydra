@@ -48,16 +48,22 @@
 
         <div class="metric-card">
           <span class="metric-label">Vessel Level</span>
-          <div class="metric-value" id="vesselValue">0%</div>
+          <div class="vessel-readout">
+            <span class="metric-value" id="vesselValue">0%</span>
+            <span class="metric-target-num" id="vesselTargetValue">Target 75%</span>
+          </div>
           <div class="vessel-bar-track">
+            <div class="vessel-target-band" id="vesselTargetBand"></div>
             <div class="vessel-bar-fill" id="vesselBarFill"></div>
             <div class="vessel-target-marker" id="vesselTargetMarker" title="Target Level"></div>
           </div>
+          <div class="metric-sub" id="vesselZoneLabel">Below Target</div>
         </div>
 
         <div class="metric-card gate-card">
           <span class="metric-label">Sluice Gate</span>
           <div class="gate-badge" id="gateStatusBadge">LOCKED</div>
+          <button type="button" class="btn-gate-inline" id="openGateBtn" title="Trigger Sluice Gate (G / Enter)">Open Gate (G)</button>
         </div>
       </div>
 
@@ -132,8 +138,8 @@
           <div class="controls-mini">
             <span><kbd>D</kbd> / <kbd>Space</kbd> CW</span>
             <span><kbd>A</kbd> / <kbd>←</kbd> CCW</span>
+            <span><kbd>G</kbd> Open Gate</span>
             <span><kbd>R</kbd> Restart</span>
-            <span>Drag Crank</span>
           </div>
         </div>
       </aside>
@@ -178,13 +184,13 @@
             <li><strong>Counterclockwise Control:</strong> Drag the crank counterclockwise, press <em>CCW</em>, or use <kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd> to brake or reverse spin.</li>
             <li><strong>Ride the Wind:</strong> Watch the Wind / Gust indicator. Tailwinds boost your crank RPM; headwinds or lulls require extra impulses.</li>
             <li><strong>Feed the Siphon:</strong> Once clockwise momentum passes the siphon threshold, water flows from the upper aqueduct into the glass vessel.</li>
-            <li><strong>Open the Gate:</strong> Reach the glowing target line on the vessel before your <em>Actions Left</em> counter hits zero.</li>
+            <li><strong>Open the Gate:</strong> When the water level is inside the glowing green target range, press <kbd>G</kbd> / <kbd>Enter</kbd> or click <em>Open Gate</em>. Triggering too early or too late clamps the gate shut!</li>
           </ul>
           <div class="shortcut-grid">
             <div><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>D</kbd><span>Rotate CW</span></div>
-            <div><kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd><span>Rotate CCW</span></div>
-            <div><kbd>R</kbd><span>Restart Current Level</span></div>
-            <div><kbd>1</kbd>–<kbd>5</kbd> / <kbd>Esc</kbd><span>Levels / Close</span></div>
+            <div><kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd><span>Rotate CCW (Drain if reversed)</span></div>
+            <div><kbd>G</kbd> / <kbd>Enter</kbd><span>Trigger Sluice Gate</span></div>
+            <div><kbd>R</kbd> / <kbd>1</kbd>–<kbd>5</kbd><span>Restart / Levels</span></div>
           </div>
         </div>
       </div>

@@ -186,11 +186,80 @@ body {
   transition: width 0.15s ease;
 }
 
+.vessel-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.metric-target-num {
+  font-size: 0.7rem;
+  color: var(--brass-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.vessel-target-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 70%;
+  width: 10%;
+  background: rgba(79, 209, 152, 0.25);
+}
+
 .vessel-bar-fill {
+  position: relative;
   height: 100%;
   width: 0%;
   background: linear-gradient(90deg, #1d8da3, var(--water-bright));
-  transition: width 0.12s linear;
+  transition: width 0.1s linear, background 0.2s ease;
+}
+
+.vessel-bar-fill.match {
+  background: linear-gradient(90deg, #2fb986, var(--emerald));
+}
+
+.vessel-bar-fill.above {
+  background: linear-gradient(90deg, #d98245, var(--danger));
+}
+
+.metric-sub.zone-match {
+  color: var(--emerald);
+}
+
+.metric-sub.zone-above {
+  color: var(--danger);
+}
+
+.btn-gate-inline {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-brass);
+  background: rgba(212, 169, 98, 0.14);
+  color: var(--brass-bright);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-gate-inline:hover {
+  background: rgba(212, 169, 98, 0.25);
+}
+
+.btn-gate-inline.ready {
+  background: rgba(79, 209, 152, 0.22);
+  border-color: var(--emerald);
+  color: var(--emerald);
+  box-shadow: 0 0 12px rgba(79, 209, 152, 0.3);
+}
+
+.gate-badge.rejected {
+  background: rgba(233, 107, 107, 0.2);
+  color: var(--danger);
+  border-color: rgba(233, 107, 107, 0.45);
 }
 
 .vessel-target-marker {
