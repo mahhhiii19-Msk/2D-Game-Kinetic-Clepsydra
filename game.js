@@ -27,6 +27,8 @@
       impulsePower: 0.5,
       tutorialEnabled: true,
       dualLaneEnabled: false,
+      gearPuzzleEnabled: false,
+      gearNotches: [0, 0],
       targetLevelB: 0.6,
       gravityEnabled: false,
       gravityRotateEvery: 5,
@@ -56,6 +58,8 @@
       impulsePower: 0.48,
       tutorialEnabled: false,
       dualLaneEnabled: true,
+      gearPuzzleEnabled: true,
+      gearNotches: [1, 3],
       gravityEnabled: false,
       gravityRotateEvery: 5,
       windLabel: "Shifting Breeze",
@@ -84,6 +88,8 @@
       impulsePower: 0.47,
       tutorialEnabled: false,
       dualLaneEnabled: true,
+      gearPuzzleEnabled: true,
+      gearNotches: [2, 1],
       gravityEnabled: true,
       gravityRotateEvery: 5,
       windLabel: "Variable Crosswind",
@@ -112,6 +118,8 @@
       impulsePower: 0.49,
       tutorialEnabled: false,
       dualLaneEnabled: true,
+      gearPuzzleEnabled: true,
+      gearNotches: [1, 2, 3],
       gravityEnabled: true,
       gravityRotateEvery: 5,
       windLabel: "Strong Head/Tailwind Gusts",
@@ -140,6 +148,8 @@
       impulsePower: 0.5,
       tutorialEnabled: false,
       dualLaneEnabled: true,
+      gearPuzzleEnabled: true,
+      gearNotches: [2, 3, 1],
       gravityEnabled: true,
       gravityRotateEvery: 5,
       windLabel: "Turbulent Gales",
@@ -167,6 +177,7 @@
     actionsValue: document.getElementById("actionsValue"),
     crankRpmValue: document.getElementById("crankRpmValue"),
     flowStatusValue: document.getElementById("flowStatusValue"),
+    gearStatusValue: document.getElementById("gearStatusValue"),
     vesselValue: document.getElementById("vesselValue"),
     vesselTargetValue: document.getElementById("vesselTargetValue"),
     vesselTargetBand: document.getElementById("vesselTargetBand"),
@@ -182,6 +193,9 @@
     laneSwitchRow: document.getElementById("laneSwitchRow"),
     laneABtn: document.getElementById("laneABtn"),
     laneBBtn: document.getElementById("laneBBtn"),
+    gearControlRow: document.getElementById("gearControlRow"),
+    gearControlLabel: document.getElementById("gearControlLabel"),
+    gearStepBtn: document.getElementById("gearStepBtn"),
     gravityCard: document.getElementById("gravityCard"),
     gravityArrow: document.getElementById("gravityArrow"),
     gravityValue: document.getElementById("gravityValue"),
@@ -285,6 +299,7 @@
     particles: [],
     bubbles: [],
     bubblesB: [],
+    gears: [],
     windStreaks: [],
     geometry: {
       width: 800,
@@ -423,6 +438,52 @@
   // ============================================================================
   // 4. INITIALIZATION & LEVEL MANAGEMENT
   // ============================================================================
+  const GEAR_SPECS = [
+    { label: "G1", angleRad: -2.48, radiusScale: 0.42, teeth: 10, ratio: -1.65 },
+    { label: "G2", angleRad: -0.64, radiusScale: 0.38, teeth: 9, ratio: -1.85 },
+    { label: "G3", angleRad: 0.68, radiusScale: 0.36, teeth: 8, ratio: -2.05 }
+  ];
+
+  function initGears(level) {
+    const notches = level.gearNotches || [0, 0];
+    state.gears = notches.map((notch, idx) => {
+      const spec = GEAR_SPECS[idx % GEAR_SPECS.length];
+      return {
+        ...spec,
+        notch,
+        displayNotchAngle: notch * (Math.PI / 2),
+        spinAngle: 0,
+        engageProgress: notch === 0 ? 1 : 0,
+        hovered: false,
+        x: 0,
+        y: 0,
+        r: 28
+      };
+    });
+  }
+
+  function areAllGearsAligned() {
+    return state.gears.every((g) => g.notch === 0);
+  }
+
+  function stepGear(index) {
+    const level = getCurrentLevel();
+    const g = state.gears[index];
+    if (!level.gearPuzzleEnabled || !g || state.gateOpen) return;
+    g.notch = (g.notch + 1) % 4;
+    AudioEngine.tone(g.notch === 0 ? 520 : 300, 0.08, "triangle", 0.05);
+    updateHUD();
+  }
+
+  function stepNextMisalignedGear() {
+    const idx = state.gears.findIndex((g) => g.notch !== 0);
+    if (idx !== -1) {
+      stepGear(idx);
+    } else if (state.gears.length > 0) {
+      stepGear(0);
+    }
+  }
+
   function initWindStreaks() {
     state.windStreaks = Array.from({ length: 22 }, () => ({
       x: Math.random(),
@@ -484,6 +545,7 @@
     state.particles = [];
     state.bubbles = [];
     state.bubblesB = [];
+    initGears(level);
 
     renderLevelList();
     updateLevelInfoModal();
@@ -707,11 +769,22 @@
       state.gravityBannerTimer = Math.max(0, state.gravityBannerTimer - dt);
     }
 
+    // Update kinetic gears: engagement animation & momentum-driven spin
+    for (const g of state.gears) {
+      const targetEngage = g.notch === 0 ? 1 : 0;
+      g.engageProgress += (targetEngage - g.engageProgress) * Math.min(1, dt * 8);
+      const targetNotchRad = g.notch * (Math.PI / 2);
+      g.displayNotchAngle += (targetNotchRad - g.displayNotchAngle) * Math.min(1, dt * 12);
+      if (g.engageProgress > 0.35) {
+        g.spinAngle += state.crankVelocity * g.ratio * Math.PI * 2.2 * dt * g.engageProgress;
+      }
+    }
+
     const grav = getGravityVector();
 
-    // Siphon flow activates when clockwise momentum meets threshold;
+    // Siphon flow activates when clockwise momentum meets threshold AND all puzzle gears are aligned;
     // wind strength and gravity vector modulate flow efficiency; CCW past threshold drains excess.
-    // In dual-lane levels, only the active lane receives flow (preventing unintended drift in the other).
+    const gearsReady = !level.gearPuzzleEnabled || areAllGearsAligned();
     const windAssist = Math.max(0.75, Math.min(1.35, 1 + state.windForce * 0.35));
     const gravityAssist = 0.88 + grav.y * 0.12;
     const lane = level.dualLaneEnabled ? state.activeLane : "A";
@@ -726,7 +799,7 @@
       ? state.geometry.height * 0.42
       : state.geometry.height * 0.36;
 
-    if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
+    if (gearsReady && state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
       state.siphonFlow = Math.max(0.12, Math.min(1.4, effectiveRatio * windAssist * gravityAssist));
@@ -874,6 +947,7 @@
     drawWindTurbine(w, h);
     drawAqueductReservoir(w, h);
     drawSiphonPipe(w, h);
+    drawAuxiliaryGears();
     drawMomentumCrank();
     drawReceivingVessel(w, h);
     drawSluiceGate(w, h);
@@ -1226,6 +1300,87 @@
     ctx.restore();
   }
 
+  function drawAuxiliaryGears() {
+    const level = getCurrentLevel();
+    const { crankX: cx, crankY: cy, crankRadius: cr } = state.geometry;
+    const grav = getGravityVector();
+
+    for (const g of state.gears) {
+      g.r = cr * g.radiusScale;
+      const meshDist = cr + g.r + 3 + (1 - g.engageProgress) * 15;
+      g.x = cx + Math.cos(g.angleRad) * meshDist + grav.x * 1.8;
+      g.y = cy + Math.sin(g.angleRad) * meshDist + grav.y * 1.8;
+
+      const aligned = g.notch === 0;
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      // Fixed housing alignment index marker (top of gear)
+      ctx.fillStyle = aligned ? "#4fd198" : "#f0cb85";
+      ctx.beginPath();
+      ctx.arc(0, -g.r - 7, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hover ring for interactive gears
+      if (level.gearPuzzleEnabled && g.hovered) {
+        ctx.strokeStyle = "rgba(126, 232, 245, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.rotate(g.spinAngle + g.displayNotchAngle);
+
+      // Gear teeth
+      ctx.fillStyle = aligned ? "#c99b56" : "#8b5c47";
+      for (let i = 0; i < g.teeth; i += 1) {
+        const a = (i / g.teeth) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillRect(g.r - 3, -3.5, 7, 7);
+        ctx.restore();
+      }
+
+      // Gear body
+      ctx.fillStyle = "#172930";
+      ctx.strokeStyle = aligned ? "#4fd198" : "#e96b6b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Spokes
+      ctx.strokeStyle = aligned ? "#d4a962" : "#a66c55";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (g.r - 3), Math.sin(a) * (g.r - 3));
+        ctx.stroke();
+      }
+
+      // Rotating alignment keyway dot (at top when notch === 0 & spinAngle === 0)
+      ctx.fillStyle = aligned ? "#4fd198" : "#ff8d8d";
+      ctx.beginPath();
+      ctx.arc(0, -g.r * 0.65, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      if (level.gearPuzzleEnabled && !aligned) {
+        ctx.save();
+        ctx.fillStyle = "#ffb3b3";
+        ctx.font = "700 9px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${g.label} ALIGN`, g.x, g.y + g.r + 14);
+        ctx.restore();
+      }
+    }
+  }
+
   function drawMomentumCrank() {
     const { crankX: cx, crankY: cy, crankRadius: r } = state.geometry;
     const level = getCurrentLevel();
@@ -1324,8 +1479,11 @@
       : "#98b0b6";
     ctx.font = "600 11px Inter, sans-serif";
     ctx.textAlign = "center";
+    const gearsReady = !level.gearPuzzleEnabled || areAllGearsAligned();
     ctx.fillText(
-      isPumping
+      !gearsReady
+        ? "GEARS DISENGAGED — CLICK GEARS / [E]"
+        : isPumping
         ? "SIPHON FLOWING (CW)"
         : state.crankVelocity <= -level.siphonThreshold
         ? "REVERSE DRAIN (CCW)"
@@ -1643,7 +1801,24 @@
         ? "Siphon: Active"
         : state.siphonFlow < 0
         ? "Siphon: Draining"
+        : level.gearPuzzleEnabled && !areAllGearsAligned()
+        ? "Siphon: Gears Disengaged"
         : "Siphon: Low Momentum";
+
+    const alignedCount = state.gears.filter((g) => g.notch === 0).length;
+    const totalGears = state.gears.length;
+    const gearsAligned = areAllGearsAligned();
+    dom.gearControlRow.classList.toggle("hidden", !level.gearPuzzleEnabled);
+    if (level.gearPuzzleEnabled) {
+      dom.gearStatusValue.textContent = gearsAligned
+        ? `Gears: ${alignedCount}/${totalGears} Engaged`
+        : `Gears: ${alignedCount}/${totalGears} (Align [E])`;
+      dom.gearControlLabel.textContent = `Gears: ${alignedCount}/${totalGears}`;
+    } else {
+      dom.gearStatusValue.textContent = "Gears: Engaged (L1)";
+    }
+    dom.gearStatusValue.classList.toggle("gear-aligned", !level.gearPuzzleEnabled || gearsAligned);
+    dom.gearStatusValue.classList.toggle("gear-misaligned", level.gearPuzzleEnabled && !gearsAligned);
 
     // Vessel Level & Target Range HUD (Single or Dual-Lane)
     const rangeA = getTargetRange(level, "A");
@@ -1889,6 +2064,15 @@
     updateHUD();
   }
 
+  function getGearAtPoint(clientX, clientY) {
+    const level = getCurrentLevel();
+    if (!level.gearPuzzleEnabled) return -1;
+    const rect = dom.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    return state.gears.findIndex((g) => Math.hypot(x - g.x, y - g.y) <= g.r + 12);
+  }
+
   function isPointOnValve(clientX, clientY) {
     const level = getCurrentLevel();
     if (!level.dualLaneEnabled) return false;
@@ -1935,6 +2119,7 @@
     dom.openGateBtn.addEventListener("click", attemptOpenGate);
     dom.laneABtn.addEventListener("click", () => switchLane("A"));
     dom.laneBBtn.addEventListener("click", () => switchLane("B"));
+    dom.gearStepBtn.addEventListener("click", stepNextMisalignedGear);
 
     dom.overlayPrimaryBtn.addEventListener("click", () => {
       if (state.phase === "won" || state.phase === "lost") {
@@ -1980,9 +2165,13 @@
       state.isDraggingCrank = false;
     });
 
-    // Canvas crank drag/click & gate click interaction
+    // Canvas crank drag/click, gear click, valve click & gate click interaction
     dom.canvas.addEventListener("pointermove", (e) => {
       state.crankHovered = isPointOnCrank(e.clientX, e.clientY);
+      const hoveredIdx = getGearAtPoint(e.clientX, e.clientY);
+      state.gears.forEach((g, idx) => {
+        g.hovered = idx === hoveredIdx;
+      });
       if (state.isDraggingCrank) {
         const angle = getPointerAngleFromCrank(e.clientX, e.clientY);
         let delta = angle - state.dragLastAngle;
@@ -2001,7 +2190,10 @@
     });
 
     dom.canvas.addEventListener("pointerdown", (e) => {
-      if (isPointOnValve(e.clientX, e.clientY)) {
+      const gearIdx = getGearAtPoint(e.clientX, e.clientY);
+      if (gearIdx !== -1) {
+        stepGear(gearIdx);
+      } else if (isPointOnValve(e.clientX, e.clientY)) {
         switchLane();
       } else if (isPointOnCrank(e.clientX, e.clientY)) {
         state.isDraggingCrank = true;
@@ -2083,6 +2275,11 @@
         if (!e.repeat) {
           dom.pumpCcwBtn.classList.add("pressed");
           triggerCrankImpulse(-1);
+        }
+      } else if (e.key === "e" || e.key === "E") {
+        if (getCurrentLevel().gearPuzzleEnabled && state.phase === "playing") {
+          e.preventDefault();
+          stepNextMisalignedGear();
         }
       } else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown" || e.key === "Tab") {
         if (getCurrentLevel().dualLaneEnabled && state.phase === "playing") {

@@ -689,6 +689,14 @@ body {
   color: var(--water-bright);
 }
 
+.metric-sub.gear-aligned {
+  color: var(--emerald);
+}
+
+.metric-sub.gear-misaligned {
+  color: var(--brass-bright);
+}
+
 .btn-crank {
   width: 100%;
   padding: 12px 10px;

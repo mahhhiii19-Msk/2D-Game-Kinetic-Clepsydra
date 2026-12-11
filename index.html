@@ -45,6 +45,7 @@
           <span class="metric-label">Actions Left</span>
           <div class="metric-value" id="actionsValue">12 / 12</div>
           <div class="metric-sub" id="flowStatusValue">Flow: Inactive</div>
+          <div class="metric-sub" id="gearStatusValue">Gears: Auto (L1)</div>
         </div>
 
         <div class="metric-card" id="vesselCard">
@@ -162,11 +163,16 @@
             <button type="button" class="btn-lane active" id="laneABtn">Lane A</button>
             <button type="button" class="btn-lane" id="laneBBtn">Lane B</button>
           </div>
+          <div class="lane-switch-row hidden" id="gearControlRow">
+            <span class="lane-label" id="gearControlLabel">Gears: 0/2</span>
+            <button type="button" class="btn-lane" id="gearStepBtn" title="Rotate next misaligned gear (E)">Align Gear (E)</button>
+          </div>
           <div class="controls-mini">
             <span><kbd>D</kbd> / <kbd>Space</kbd> CW</span>
             <span><kbd>A</kbd> / <kbd>←</kbd> CCW</span>
-            <span><kbd>S</kbd> / <kbd>↓</kbd> Switch Lane</span>
-            <span><kbd>G</kbd> Open Gate</span>
+            <span><kbd>S</kbd> Lane</span>
+            <span><kbd>E</kbd> Align Gear</span>
+            <span><kbd>G</kbd> Gate</span>
           </div>
         </div>
       </aside>
@@ -211,6 +217,7 @@
             <li><strong>Counterclockwise Control:</strong> Drag the crank counterclockwise, press <em>CCW</em>, or use <kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd> to brake or reverse spin.</li>
             <li><strong>Ride the Wind:</strong> Watch the Wind / Gust indicator. Tailwinds boost your crank RPM; headwinds or lulls require extra impulses.</li>
             <li><strong>Feed the Siphon:</strong> Once clockwise momentum passes the siphon threshold, water flows from the upper aqueduct into the glass vessel.</li>
+            <li><strong>Align Kinetic Gears (Level 2+):</strong> Click any misaligned auxiliary gear on the canvas (or press <kbd>E</kbd>) until all gears lock green into the central crank. Water cannot flow while gears are disengaged!</li>
             <li><strong>Switch Siphon Lanes (Level 2+):</strong> Press <kbd>S</kbd> / <kbd>↓</kbd> / <kbd>Tab</kbd> or click <em>Lane A / Lane B</em> (or the diverter valve on canvas) to route water between Vessel A and Vessel B.</li>
             <li><strong>Open the Gate:</strong> When all active vessels are inside their glowing green target ranges, press <kbd>G</kbd> / <kbd>Enter</kbd> or click <em>Open Gate</em>.</li>
           </ul>
