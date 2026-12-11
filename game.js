@@ -124,8 +124,12 @@
     windArrow: document.getElementById("windArrow"),
     windValue: document.getElementById("windValue"),
     windBarFill: document.getElementById("windBarFill"),
+    momentumValue: document.getElementById("momentumValue"),
+    momentumBarFill: document.getElementById("momentumBarFill"),
+    momentumThresholdMarker: document.getElementById("momentumThresholdMarker"),
     actionsValue: document.getElementById("actionsValue"),
     crankRpmValue: document.getElementById("crankRpmValue"),
+    flowStatusValue: document.getElementById("flowStatusValue"),
     vesselValue: document.getElementById("vesselValue"),
     vesselBarFill: document.getElementById("vesselBarFill"),
     vesselTargetMarker: document.getElementById("vesselTargetMarker"),
@@ -135,6 +139,7 @@
     levelInfoBtn: document.getElementById("levelInfoBtn"),
     helpBtn: document.getElementById("helpBtn"),
     pumpBtn: document.getElementById("pumpBtn"),
+    pumpCcwBtn: document.getElementById("pumpCcwBtn"),
     crankStateLabel: document.getElementById("crankStateLabel"),
     levelList: document.getElementById("levelList"),
     tutorialBanner: document.getElementById("tutorialBanner"),
@@ -188,12 +193,20 @@
     winOverlayShown: false,
     crankHovered: false,
     crankPulseFlash: 0,
+    crankPulseDir: 1,
+    actionFeedbacks: [],
     lastImpulseAt: -10,
     holdActive: false,
+    holdDirection: 1,
     holdTimer: 0,
+    isDraggingCrank: false,
+    dragLastAngle: 0,
+    dragAccumAngle: 0,
+    dragTriggered: false,
     tutorialDismissed: false,
     tutorialStep: 1,
     particles: [],
+    bubbles: [],
     windStreaks: [],
     geometry: {
       width: 800,
@@ -240,11 +253,16 @@
     state.winCelebrationTimer = 0;
     state.winOverlayShown = false;
     state.crankPulseFlash = 0;
+    state.crankPulseDir = 1;
+    state.actionFeedbacks = [];
     state.holdActive = false;
+    state.holdDirection = 1;
     state.holdTimer = 0;
+    state.isDraggingCrank = false;
     state.tutorialDismissed = false;
     state.tutorialStep = 1;
     state.particles = [];
+    state.bubbles = [];
 
     renderLevelList();
     updateLevelInfoModal();
@@ -279,7 +297,7 @@
   // ============================================================================
   // 5. CRANK IMPULSE & PHYSICS SIMULATION
   // ============================================================================
-  function triggerCrankImpulse() {
+  function triggerCrankImpulse(direction = 1) {
     if (state.phase === "ready") {
       startGame();
     }
@@ -294,19 +312,30 @@
       return;
     }
 
+    const dir = direction >= 0 ? 1 : -1;
     const level = getCurrentLevel();
     state.lastImpulseAt = state.time;
     state.actionsLeft -= 1;
     state.actionsUsed += 1;
-    state.crankVelocity = Math.min(1.65, state.crankVelocity + level.impulsePower);
+    state.crankVelocity = Math.max(
+      -1.65,
+      Math.min(1.65, state.crankVelocity + dir * level.impulsePower)
+    );
     state.crankPulseFlash = 1;
+    state.crankPulseDir = dir;
 
-    const rpm = Math.round(state.crankVelocity * 120);
+    state.actionFeedbacks.push({
+      text: dir > 0 ? "+CW" : "-CCW",
+      dir,
+      life: 1
+    });
+
+    const rpm = Math.round(Math.abs(state.crankVelocity) * 120);
     if (rpm > state.peakRpm) {
       state.peakRpm = rpm;
     }
 
-    if (level.tutorialEnabled && state.tutorialStep === 1) {
+    if (level.tutorialEnabled && state.tutorialStep === 1 && dir > 0) {
       state.tutorialStep = 2;
       updateTutorialUI();
     }
@@ -353,7 +382,7 @@
       state.holdTimer += dt;
       if (state.holdTimer >= 0.42) {
         state.holdTimer = 0;
-        triggerCrankImpulse();
+        triggerCrankImpulse(state.holdDirection);
       }
     }
 
@@ -361,35 +390,63 @@
     const windTorque = state.windForce * 0.26;
     state.crankVelocity += windTorque * dt;
 
-    // Rotational friction
+    // Rotational friction (damps toward 0 in both CW and CCW directions)
     state.crankVelocity -= state.crankVelocity * level.friction * dt;
-    state.crankVelocity = Math.max(0, Math.min(1.7, state.crankVelocity));
+    if (Math.abs(state.crankVelocity) < 0.005 && Math.abs(windTorque) < 0.02) {
+      state.crankVelocity = 0;
+    }
+    state.crankVelocity = Math.max(-1.7, Math.min(1.7, state.crankVelocity));
 
     // Integrate crank angle
     state.crankAngle += state.crankVelocity * Math.PI * 2.2 * dt;
     state.crankPulseFlash = Math.max(0, state.crankPulseFlash - dt * 3.2);
 
-    const currentRpm = Math.round(state.crankVelocity * 120);
+    // Update floating action feedback
+    for (let i = state.actionFeedbacks.length - 1; i >= 0; i -= 1) {
+      state.actionFeedbacks[i].life -= dt * 1.6;
+      if (state.actionFeedbacks[i].life <= 0) {
+        state.actionFeedbacks.splice(i, 1);
+      }
+    }
+
+    const currentRpm = Math.round(Math.abs(state.crankVelocity) * 120);
     if (currentRpm > state.peakRpm) {
       state.peakRpm = currentRpm;
     }
 
-    // Siphon flow activates above threshold
+    // Siphon flow activates only when clockwise momentum meets threshold
     if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
-      state.siphonFlow = Math.max(0.12, Math.min(1.25, effectiveRatio));
+      state.siphonFlow = Math.max(0.12, Math.min(1.3, effectiveRatio));
       state.vesselLevel = Math.min(
         1,
         state.vesselLevel + state.siphonFlow * level.siphonRate * dt
       );
 
-      if (Math.random() < state.siphonFlow * 0.45) {
+      if (Math.random() < state.siphonFlow * 0.5) {
         const { width, height } = state.geometry;
         spawnWaterDroplet(width * 0.72, height * 0.36);
       }
+      if (Math.random() < state.siphonFlow * 0.28 && state.bubbles.length < 24) {
+        state.bubbles.push({
+          rx: 0.15 + Math.random() * 0.7,
+          ry: 0.92,
+          r: 1.5 + Math.random() * 2.5,
+          speed: 0.25 + Math.random() * 0.35
+        });
+      }
     } else {
       state.siphonFlow = 0;
+    }
+
+    // Update vessel rising bubbles
+    for (let i = state.bubbles.length - 1; i >= 0; i -= 1) {
+      const b = state.bubbles[i];
+      b.ry -= b.speed * dt;
+      if (b.ry < 1 - state.vesselLevel + 0.04) {
+        state.bubbles.splice(i, 1);
+      }
     }
 
     // Update water droplets

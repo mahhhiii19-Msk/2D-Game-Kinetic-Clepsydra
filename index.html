@@ -31,9 +31,19 @@
         </div>
 
         <div class="metric-card">
+          <span class="metric-label">Crank Momentum</span>
+          <div class="metric-value" id="momentumValue">0% (Idle)</div>
+          <div class="momentum-bar-track">
+            <div class="momentum-bar-fill" id="momentumBarFill"></div>
+            <div class="momentum-threshold-marker" id="momentumThresholdMarker" title="Siphon Threshold"></div>
+          </div>
+          <div class="metric-sub" id="crankRpmValue">0 RPM · Flow: Stopped</div>
+        </div>
+
+        <div class="metric-card">
           <span class="metric-label">Actions Left</span>
           <div class="metric-value" id="actionsValue">12 / 12</div>
-          <div class="metric-sub" id="crankRpmValue">0 RPM</div>
+          <div class="metric-sub" id="flowStatusValue">Flow: Inactive</div>
         </div>
 
         <div class="metric-card">
@@ -107,15 +117,23 @@
             <h2>Crank Drive</h2>
             <span class="crank-state" id="crankStateLabel">Idle</span>
           </div>
-          <button type="button" class="btn-crank" id="pumpBtn">
-            <span class="crank-icon" aria-hidden="true">↻</span>
-            <span>Impulse Crank</span>
-            <small>Click / Hold or Space</small>
-          </button>
+          <div class="crank-btn-row">
+            <button type="button" class="btn-crank btn-crank-ccw" id="pumpCcwBtn" title="Rotate Counterclockwise (A / Q / ←)">
+              <span class="crank-icon" aria-hidden="true">↺</span>
+              <span>CCW</span>
+              <small>A / Q / ←</small>
+            </button>
+            <button type="button" class="btn-crank" id="pumpBtn" title="Rotate Clockwise (Space / W / D / ↑ / →)">
+              <span class="crank-icon" aria-hidden="true">↻</span>
+              <span>CW Pump</span>
+              <small>Space / W / D</small>
+            </button>
+          </div>
           <div class="controls-mini">
-            <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd> Crank</span>
+            <span><kbd>D</kbd> / <kbd>Space</kbd> CW</span>
+            <span><kbd>A</kbd> / <kbd>←</kbd> CCW</span>
             <span><kbd>R</kbd> Restart</span>
-            <span><kbd>1</kbd>–<kbd>5</kbd> Levels</span>
+            <span>Drag Crank</span>
           </div>
         </div>
       </aside>
@@ -156,16 +174,17 @@
         </div>
         <div class="modal-body">
           <ul class="instruction-list">
-            <li><strong>Build Momentum:</strong> Click or drag the central crank on the canvas, press the <em>Impulse Crank</em> button, or tap <kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd>.</li>
+            <li><strong>Build Momentum:</strong> Click or drag the central crank clockwise, press <em>CW Pump</em>, or use <kbd>Space</kbd> / <kbd>W</kbd> / <kbd>D</kbd> / <kbd>↑</kbd> / <kbd>→</kbd>.</li>
+            <li><strong>Counterclockwise Control:</strong> Drag the crank counterclockwise, press <em>CCW</em>, or use <kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd> to brake or reverse spin.</li>
             <li><strong>Ride the Wind:</strong> Watch the Wind / Gust indicator. Tailwinds boost your crank RPM; headwinds or lulls require extra impulses.</li>
-            <li><strong>Feed the Siphon:</strong> Once crank momentum passes the siphon threshold, water flows from the upper aqueduct into the glass vessel.</li>
+            <li><strong>Feed the Siphon:</strong> Once clockwise momentum passes the siphon threshold, water flows from the upper aqueduct into the glass vessel.</li>
             <li><strong>Open the Gate:</strong> Reach the glowing target line on the vessel before your <em>Actions Left</em> counter hits zero.</li>
           </ul>
           <div class="shortcut-grid">
-            <div><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd><span>Impulse Crank</span></div>
+            <div><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>D</kbd><span>Rotate CW</span></div>
+            <div><kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd><span>Rotate CCW</span></div>
             <div><kbd>R</kbd><span>Restart Current Level</span></div>
-            <div><kbd>1</kbd>–<kbd>5</kbd><span>Switch Level</span></div>
-            <div><kbd>Esc</kbd><span>Close Dialogs</span></div>
+            <div><kbd>1</kbd>–<kbd>5</kbd> / <kbd>Esc</kbd><span>Levels / Close</span></div>
           </div>
         </div>
       </div>
