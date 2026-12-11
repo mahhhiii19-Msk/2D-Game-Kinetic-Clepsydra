@@ -1457,8 +1457,31 @@
     ctx.restore();
   }
 
+  const LEVEL_THEMES = {
+    1: { bgInner: "#182d36", bgOuter: "#0b1419", accent: "rgba(126, 232, 245, 0.08)" },
+    2: { bgInner: "#152b38", bgOuter: "#0a141c", accent: "rgba(91, 224, 242, 0.09)" },
+    3: { bgInner: "#1b2438", bgOuter: "#0b101b", accent: "rgba(212, 169, 98, 0.1)" },
+    4: { bgInner: "#232730", bgOuter: "#0d1117", accent: "rgba(233, 145, 107, 0.09)" },
+    5: { bgInner: "#1f2233", bgOuter: "#090c14", accent: "rgba(240, 203, 133, 0.12)" }
+  };
+
   function drawBackdropGrid(w, h) {
+    const level = getCurrentLevel();
+    const theme = LEVEL_THEMES[level.id] || LEVEL_THEMES[1];
     ctx.save();
+    const bgGrad = ctx.createRadialGradient(w * 0.45, h * 0.42, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    bgGrad.addColorStop(0, theme.bgInner);
+    bgGrad.addColorStop(1, theme.bgOuter);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle kinetic sculpture drafting arcs
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(state.geometry.crankX, state.geometry.crankY, state.geometry.crankRadius * 2.35, 0, Math.PI * 2);
+    ctx.stroke();
+
     ctx.strokeStyle = "rgba(154, 198, 206, 0.05)";
     ctx.lineWidth = 1;
     const step = 44;
@@ -1519,17 +1542,27 @@
   function drawWindStreams(w, h) {
     ctx.save();
     const dir = state.windForce >= 0 ? 1 : -1;
+    const isGust = state.windCondition === "gust";
+    const isLull = state.windCondition === "lull";
     for (const s of state.windStreaks) {
       const sx = s.x * w;
       const sy = s.y * h;
+      const alpha = isGust ? Math.min(0.42, s.alpha * 1.9) : isLull ? s.alpha * 0.55 : s.alpha;
       ctx.strokeStyle =
-        dir > 0
-          ? `rgba(126, 232, 245, ${s.alpha})`
-          : `rgba(233, 145, 107, ${s.alpha})`;
-      ctx.lineWidth = 1.4;
+        isLull
+          ? `rgba(233, 145, 107, ${alpha})`
+          : dir > 0
+          ? `rgba(126, 232, 245, ${alpha})`
+          : `rgba(233, 145, 107, ${alpha})`;
+      ctx.lineWidth = isGust ? 2.0 : 1.3;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + s.len * dir, sy);
+      if (isGust) {
+        const wave = Math.sin(state.time * 6 + s.y * 10) * 5;
+        ctx.quadraticCurveTo(sx + s.len * dir * 0.5, sy + wave, sx + s.len * dir * 1.2, sy);
+      } else {
+        ctx.lineTo(sx + s.len * dir, sy);
+      }
       ctx.stroke();
     }
     ctx.restore();
@@ -2130,6 +2163,13 @@
       ctx.restore();
     }
 
+    // Glass specular highlight & brass top/bottom collars
+    ctx.fillStyle = "rgba(255, 255, 255, 0.07)";
+    ctx.fillRect(vx + 6, vy + 8, 5, vh - 16);
+    ctx.fillStyle = "rgba(212, 169, 98, 0.45)";
+    ctx.fillRect(vx - 2, vy - 2, vw + 4, 4);
+    ctx.fillRect(vx - 2, vy + vh - 2, vw + 4, 4);
+
     // Ticks
     ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
     ctx.lineWidth = 1;
@@ -2250,6 +2290,12 @@
 
     ctx.fillStyle = isOpen ? "#4fd198" : rejectedMsg ? "#e96b6b" : "#c8744b";
     ctx.fillRect(gx + rattleX, groundY - gateH - slideOffset, gateW, gateH);
+
+    // Active / Inactive gate status beacon light
+    ctx.fillStyle = isOpen ? "#4fd198" : rejectedMsg ? "#e96b6b" : "#d4a962";
+    ctx.beginPath();
+    ctx.arc(gx + gateW / 2, groundY - gateH - 5, 3.5, 0, Math.PI * 2);
+    ctx.fill();
 
     if (isOpen && progress > 0.15) {
       ctx.fillStyle = "rgba(91, 224, 242, 0.75)";
