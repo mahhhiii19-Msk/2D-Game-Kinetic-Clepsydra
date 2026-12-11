@@ -22,8 +22,8 @@
       windGustAmp: 0.14,
       windFreq: 0.55,
       siphonThreshold: 0.24,
-      siphonRate: 0.24,
-      friction: 0.42,
+      siphonRate: 0.25,
+      friction: 0.4,
       impulsePower: 0.5,
       tutorialEnabled: true,
       dualLaneEnabled: false,
@@ -48,14 +48,14 @@
       targetTolerance: 0.05,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 14,
+      maxActions: 15,
       windBase: 0.2,
       windGustAmp: 0.24,
       windFreq: 0.78,
-      siphonThreshold: 0.28,
-      siphonRate: 0.23,
-      friction: 0.45,
-      impulsePower: 0.48,
+      siphonThreshold: 0.27,
+      siphonRate: 0.24,
+      friction: 0.43,
+      impulsePower: 0.49,
       tutorialEnabled: false,
       dualLaneEnabled: true,
       gearPuzzleEnabled: true,
@@ -78,14 +78,14 @@
       targetTolerance: 0.045,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 15,
+      maxActions: 16,
       windBase: 0.1,
       windGustAmp: 0.28,
       windFreq: 0.9,
-      siphonThreshold: 0.3,
-      siphonRate: 0.23,
-      friction: 0.48,
-      impulsePower: 0.48,
+      siphonThreshold: 0.28,
+      siphonRate: 0.24,
+      friction: 0.45,
+      impulsePower: 0.49,
       tutorialEnabled: false,
       dualLaneEnabled: true,
       gearPuzzleEnabled: true,
@@ -108,13 +108,13 @@
       targetTolerance: 0.045,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 15,
+      maxActions: 16,
       windBase: -0.02,
-      windGustAmp: 0.44,
-      windFreq: 1.18,
-      siphonThreshold: 0.31,
-      siphonRate: 0.24,
-      friction: 0.49,
+      windGustAmp: 0.42,
+      windFreq: 1.15,
+      siphonThreshold: 0.3,
+      siphonRate: 0.25,
+      friction: 0.46,
       impulsePower: 0.5,
       tutorialEnabled: false,
       dualLaneEnabled: true,
@@ -147,13 +147,13 @@
       targetTolerance: 0.05,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 14,
+      maxActions: 15,
       windBase: 0.04,
-      windGustAmp: 0.44,
-      windFreq: 1.22,
-      siphonThreshold: 0.32,
-      siphonRate: 0.25,
-      friction: 0.5,
+      windGustAmp: 0.42,
+      windFreq: 1.2,
+      siphonThreshold: 0.3,
+      siphonRate: 0.26,
+      friction: 0.47,
       impulsePower: 0.5,
       tutorialEnabled: false,
       dualLaneEnabled: true,
@@ -313,6 +313,9 @@
     winOverlayShown: false,
     stageIndex: 1,
     stageBannerTimer: 0,
+    idleHintTimer: 0,
+    gateFeedbackTimer: 0,
+    gateFeedbackText: "",
     crankHovered: false,
     crankPulseFlash: 0,
     crankPulseDir: 1,
@@ -598,6 +601,9 @@
     state.winOverlayShown = false;
     state.stageIndex = 1;
     state.stageBannerTimer = 0;
+    state.idleHintTimer = 0;
+    state.gateFeedbackTimer = 0;
+    state.gateFeedbackText = "";
     state.crankPulseFlash = 0;
     state.crankPulseDir = 1;
     state.actionFeedbacks = [];
@@ -666,10 +672,9 @@
     state.lastImpulseAt = state.time;
     state.actionsLeft -= 1;
     state.actionsUsed += 1;
-    state.crankVelocity = Math.max(
-      -1.65,
-      Math.min(1.65, state.crankVelocity + dir * level.impulsePower)
-    );
+    state.idleHintTimer = 0;
+    const rawVel = state.crankVelocity + dir * level.impulsePower;
+    state.crankVelocity = Math.max(-1.6, Math.min(1.6, rawVel));
     state.crankPulseFlash = 1;
     state.crankPulseDir = dir;
     AudioEngine.playCrank(dir);
@@ -882,11 +887,11 @@
       }
     }
 
-    // Wind assists or resists crank velocity; gust lulls apply extra drag
-    const windTorque = state.windForce * 0.28;
+    // Wind assists or resists crank velocity; gust lulls apply balanced drag
+    const windTorque = state.windForce * 0.24;
     state.crankVelocity += windTorque * dt;
     if (state.windCondition === "lull" && state.crankVelocity > 0) {
-      state.crankVelocity -= Math.min(state.crankVelocity, 0.24 * dt);
+      state.crankVelocity -= Math.min(state.crankVelocity, 0.18 * dt);
     }
 
     // Rotational friction (damps toward 0 in both CW and CCW directions)
@@ -1107,6 +1112,15 @@
       }
     }
 
+    if (state.gateFeedbackTimer > 0) {
+      state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
+    }
+    if (state.siphonFlow !== 0) {
+      state.idleHintTimer = 0;
+    } else if (!areAllGatesOpen(level)) {
+      state.idleHintTimer += dt;
+    }
+
     if (state.stageBannerTimer > 0) {
       state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
     }
@@ -1246,6 +1260,29 @@
     ctx.restore();
   }
 
+  function getContextualHint(level) {
+    if (level.gearPuzzleEnabled && !areAllGearsAligned()) {
+      return "Hint: Click misaligned gears or press [E] so water can flow.";
+    }
+    const zoneA = getVesselZone(level, "A");
+    const zoneB = level.dualLaneEnabled ? getVesselZone(level, "B") : "match";
+    if (zoneA === "match" && (!state.gateOpen || (level.dualLaneEnabled && zoneB === "match" && !state.gateOpenB))) {
+      return level.gateTimingEnabled
+        ? "Hint: Press [G] while the gate timing bar is green!"
+        : "Hint: Vessel is in range — press [G] or click the Gate!";
+    }
+    if (zoneA === "above" || (level.dualLaneEnabled && zoneB === "above")) {
+      return "Hint: Vessel overfilled — pump CCW [A] to drain back into range.";
+    }
+    if (level.dualLaneEnabled && zoneA === "match" && state.activeLane === "A" && zoneB !== "match") {
+      return "Hint: Vessel A is ready! Press [S] to switch to Lane B.";
+    }
+    if (level.dualLaneEnabled && zoneB === "match" && state.activeLane === "B" && zoneA !== "match") {
+      return "Hint: Vessel B is ready! Press [S] to switch to Lane A.";
+    }
+    return "Hint: Pump CW [Space / D] to keep momentum above the green ring.";
+  }
+
   function drawGravityNotification(w) {
     const level = getCurrentLevel();
     // Advance warning 1 action before gravity rotates
@@ -1323,6 +1360,15 @@
       ctx.restore();
     }
 
+    if (state.gateFeedbackTimer > 0) {
+      state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
+    }
+    if (state.siphonFlow !== 0) {
+      state.idleHintTimer = 0;
+    } else if (!areAllGatesOpen(level)) {
+      state.idleHintTimer += dt;
+    }
+
     if (state.stageBannerTimer > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, state.stageBannerTimer * 1.4);
@@ -1341,6 +1387,50 @@
       ctx.font = "700 11px Inter, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(`STAGE ${state.stageIndex}/2 — FINAL CALIBRATION!`, w / 2, by + 19);
+      ctx.restore();
+    }
+
+    if (state.gateFeedbackTimer > 0 && state.gateFeedbackText) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.gateFeedbackTimer * 1.4);
+      const bw = 310;
+      const bh = 26;
+      const bx = w / 2 - bw / 2;
+      const by = state.geometry.height - 74;
+      ctx.fillStyle = "rgba(58, 26, 26, 0.92)";
+      ctx.strokeStyle = "#e96b6b";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffc2c2";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.gateFeedbackText, w / 2, by + 17);
+      ctx.restore();
+    } else if (
+      state.phase === "playing" &&
+      !level.tutorialEnabled &&
+      state.idleHintTimer >= 5.5 &&
+      !areAllGatesOpen(level)
+    ) {
+      ctx.save();
+      const bw = 360;
+      const bh = 26;
+      const bx = w / 2 - bw / 2;
+      const by = state.geometry.height - 74;
+      ctx.fillStyle = "rgba(15, 29, 36, 0.9)";
+      ctx.strokeStyle = "rgba(126, 232, 245, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#b9eef5";
+      ctx.font = "600 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(getContextualHint(level), w / 2, by + 17);
       ctx.restore();
     }
 
@@ -2604,6 +2694,11 @@
         state.gateOpen = false;
         state.gateAttemptTimer = 0.75;
         state.gateRejectedMsg = zoneA === "below" ? "TOO LOW" : "TOO HIGH";
+        state.gateFeedbackText =
+          zoneA === "below"
+            ? "Gate Locked: Fill Vessel into target range first!"
+            : "Gate Locked: Overfilled — use CCW [A] to drain!";
+        state.gateFeedbackTimer = 2.0;
         AudioEngine.playGateReject();
       }
       updateHUD();
@@ -2656,8 +2751,15 @@
 
     if (openedAny) {
       state.winCelebrationTimer = 0;
+      state.gateFeedbackTimer = 0;
       AudioEngine.playGateOpen();
     } else if (rejectedAny) {
+      if (state.gateRejectedMsg === "TIMING" || state.gateRejectedMsgB === "TIMING") {
+        state.gateFeedbackText = "Gate Locked: Wait for the green timing bar!";
+      } else {
+        state.gateFeedbackText = "Gate Locked: Vessel must be inside its target range!";
+      }
+      state.gateFeedbackTimer = 2.0;
       AudioEngine.playGateReject();
     }
     updateHUD();
@@ -2669,7 +2771,7 @@
     const rect = dom.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
-    return state.gears.findIndex((g) => Math.hypot(x - g.x, y - g.y) <= g.r + 12);
+    return state.gears.findIndex((g) => Math.hypot(x - g.x, y - g.y) <= g.r + 14);
   }
 
   function isPointOnValve(clientX, clientY) {
