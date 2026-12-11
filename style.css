@@ -256,6 +256,30 @@ body {
   box-shadow: 0 0 12px rgba(79, 209, 152, 0.3);
 }
 
+.metric-card.lull {
+  border-color: rgba(233, 107, 107, 0.55);
+  background: rgba(58, 28, 30, 0.72);
+}
+
+.metric-card.gust {
+  border-color: rgba(126, 232, 245, 0.48);
+}
+
+.metric-sub.lull-text {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.metric-sub.gust-text {
+  color: var(--water-bright);
+  font-weight: 700;
+}
+
+.btn-ghost.muted {
+  color: var(--danger);
+  border-color: rgba(233, 107, 107, 0.35);
+}
+
 .gate-badge.rejected {
   background: rgba(233, 107, 107, 0.2);
   color: var(--danger);

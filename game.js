@@ -136,9 +136,11 @@
   // ============================================================================
   const dom = {
     canvas: document.getElementById("gameCanvas"),
+    windCard: document.getElementById("windCard"),
     windArrow: document.getElementById("windArrow"),
     windValue: document.getElementById("windValue"),
     windBarFill: document.getElementById("windBarFill"),
+    windStateLabel: document.getElementById("windStateLabel"),
     momentumValue: document.getElementById("momentumValue"),
     momentumBarFill: document.getElementById("momentumBarFill"),
     momentumThresholdMarker: document.getElementById("momentumThresholdMarker"),
@@ -155,6 +157,7 @@
     openGateBtn: document.getElementById("openGateBtn"),
     startBtn: document.getElementById("startBtn"),
     restartBtn: document.getElementById("restartBtn"),
+    muteBtn: document.getElementById("muteBtn"),
     levelInfoBtn: document.getElementById("levelInfoBtn"),
     helpBtn: document.getElementById("helpBtn"),
     pumpBtn: document.getElementById("pumpBtn"),
@@ -202,6 +205,13 @@
     crankVelocity: 0,
     peakRpm: 0,
     windForce: 0,
+    targetWindForce: 0,
+    windCondition: "steady", // "calm" | "steady" | "gust" | "lull"
+    windPhaseTimer: 4,
+    sculpturePhase: 0,
+    sculptureSpeed: 1,
+    lullBannerAlpha: 0,
+    muted: false,
     siphonFlow: 0,
     vesselLevel: 0,
     displayVesselLevel: 0,
@@ -239,6 +249,68 @@
       crankRadius: 82
     }
   };
+
+  // ============================================================================
+  // 3B. SOUND-EFFECT HOOKS (Web Audio API, Zero External Files)
+  // ============================================================================
+  const AudioEngine = {
+    ctx: null,
+    ensureContext() {
+      if (state.muted) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    },
+    tone(freq, duration, type = "sine", gainVal = 0.06, endFreq = null) {
+      const ac = this.ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+    playCrank(dir) {
+      this.tone(dir > 0 ? 220 : 170, 0.08, "triangle", 0.06, dir > 0 ? 310 : 120);
+    },
+    playGateOpen() {
+      this.tone(392, 0.18, "sine", 0.07, 523.25);
+    },
+    playGateReject() {
+      this.tone(140, 0.16, "sawtooth", 0.05, 95);
+    },
+    playLull() {
+      this.tone(240, 0.25, "sine", 0.04, 110);
+    },
+    playWin() {
+      this.tone(523.25, 0.2, "sine", 0.06);
+      setTimeout(() => this.tone(659.25, 0.25, "sine", 0.06), 90);
+      setTimeout(() => this.tone(783.99, 0.35, "sine", 0.07), 180);
+    }
+  };
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    dom.muteBtn.textContent = state.muted ? "Muted" : "Sound: On";
+    dom.muteBtn.classList.toggle("muted", state.muted);
+    dom.muteBtn.setAttribute("aria-pressed", String(state.muted));
+  }
 
   function getCurrentLevel() {
     return LEVELS[state.levelIndex];
@@ -282,6 +354,12 @@
     state.crankVelocity = 0;
     state.peakRpm = 0;
     state.windForce = level.windBase;
+    state.targetWindForce = level.windBase;
+    state.windCondition = "steady";
+    state.windPhaseTimer = 4.2;
+    state.sculpturePhase = 0;
+    state.sculptureSpeed = 1;
+    state.lullBannerAlpha = 0;
     state.siphonFlow = 0;
     state.vesselLevel = 0;
     state.displayVesselLevel = 0;
@@ -365,6 +443,7 @@
     );
     state.crankPulseFlash = 1;
     state.crankPulseDir = dir;
+    AudioEngine.playCrank(dir);
 
     state.actionFeedbacks.push({
       text: dir > 0 ? "+CW" : "-CCW",
@@ -399,15 +478,62 @@
     });
   }
 
+  function updateWindConditions(dt, level) {
+    state.windPhaseTimer -= dt;
+    if (state.windPhaseTimer <= 0 && state.phase === "playing") {
+      const prevCondition = state.windCondition;
+      const roll = Math.random();
+      if (roll < 0.24) {
+        state.windCondition = "lull";
+        state.windPhaseTimer = 2.6 + Math.random() * 1.1;
+        if (prevCondition !== "lull") {
+          AudioEngine.playLull();
+        }
+      } else if (roll < 0.5) {
+        state.windCondition = "calm";
+        state.windPhaseTimer = 3.2 + Math.random() * 1.4;
+      } else if (roll < 0.8) {
+        state.windCondition = "steady";
+        state.windPhaseTimer = 3.8 + Math.random() * 1.5;
+      } else {
+        state.windCondition = "gust";
+        state.windPhaseTimer = 2.8 + Math.random() * 1.4;
+      }
+    }
+
+    const wave = Math.sin(state.time * level.windFreq) * 0.55;
+    if (state.windCondition === "calm") {
+      state.targetWindForce = level.windBase * 0.35 + wave * level.windGustAmp * 0.25;
+    } else if (state.windCondition === "steady") {
+      state.targetWindForce = level.windBase + wave * level.windGustAmp * 0.55;
+    } else if (state.windCondition === "gust") {
+      state.targetWindForce =
+        level.windBase + level.windGustAmp * 1.15 + Math.abs(wave) * level.windGustAmp * 0.4;
+    } else {
+      // Gust lull: sharp drop in wind assistance
+      state.targetWindForce = Math.min(-0.08, level.windBase - level.windGustAmp * 0.95);
+    }
+
+    // Smooth wind & kinetic sculpture transitions
+    state.windForce += (state.targetWindForce - state.windForce) * Math.min(1, dt * 2.2);
+    const targetSculptureSpeed =
+      state.windCondition === "lull"
+        ? 0.25
+        : Math.max(0.45, 1.0 + state.windForce * 2.4);
+    state.sculptureSpeed +=
+      (targetSculptureSpeed - state.sculptureSpeed) * Math.min(1, dt * 3.0);
+    state.sculpturePhase += state.sculptureSpeed * dt;
+
+    const targetLullAlpha = state.windCondition === "lull" && state.phase === "playing" ? 1 : 0;
+    state.lullBannerAlpha += (targetLullAlpha - state.lullBannerAlpha) * Math.min(1, dt * 4.5);
+  }
+
   function updateSimulation(dt) {
     const level = getCurrentLevel();
 
-    // Animate background wind even on ready/won screens for living sculpture feel
+    // Animate background wind and sculpture even on ready/won screens
     state.time += dt;
-    const gustWave =
-      Math.sin(state.time * level.windFreq) * 0.65 +
-      Math.sin(state.time * level.windFreq * 2.3 + 1.1) * 0.35;
-    state.windForce = level.windBase + gustWave * level.windGustAmp;
+    updateWindConditions(dt, level);
 
     for (const streak of state.windStreaks) {
       streak.x += (streak.speed + state.windForce * 0.25) * dt;
@@ -428,9 +554,12 @@
       }
     }
 
-    // Wind assists or resists crank velocity
-    const windTorque = state.windForce * 0.26;
+    // Wind assists or resists crank velocity; gust lulls apply extra drag
+    const windTorque = state.windForce * 0.28;
     state.crankVelocity += windTorque * dt;
+    if (state.windCondition === "lull" && state.crankVelocity > 0) {
+      state.crankVelocity -= Math.min(state.crankVelocity, 0.24 * dt);
+    }
 
     // Rotational friction (damps toward 0 in both CW and CCW directions)
     state.crankVelocity -= state.crankVelocity * level.friction * dt;
@@ -457,11 +586,12 @@
     }
 
     // Siphon flow activates when clockwise momentum meets threshold;
-    // CCW momentum past threshold gently drains excess water for target recovery.
+    // wind strength modulates siphon flow efficiency; CCW past threshold drains excess.
+    const windAssist = Math.max(0.75, Math.min(1.35, 1 + state.windForce * 0.35));
     if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
-      state.siphonFlow = Math.max(0.12, Math.min(1.3, effectiveRatio));
+      state.siphonFlow = Math.max(0.12, Math.min(1.4, effectiveRatio * windAssist));
       state.vesselLevel = Math.min(
         level.maxLevel ?? 1,
         state.vesselLevel + state.siphonFlow * level.siphonRate * dt
@@ -537,6 +667,7 @@
       if (!state.winOverlayShown && state.winCelebrationTimer >= 0.95) {
         state.winOverlayShown = true;
         state.phase = "won";
+        AudioEngine.playWin();
         updateOverlayUI();
       }
     } else {
@@ -644,8 +775,25 @@
     const ty = h * 0.48;
     const mastBottom = h - 42;
     const bladeLen = Math.min(72, h * 0.16);
+    const phase = state.sculpturePhase;
 
     ctx.save();
+    // Articulated kinetic linkage legs at sculpture base
+    ctx.strokeStyle = "rgba(212, 169, 98, 0.55)";
+    ctx.lineWidth = 2.5;
+    for (let leg = -1; leg <= 1; leg += 2) {
+      const hipX = tx + leg * 12;
+      const hipY = mastBottom - 54;
+      const kneeX = hipX + leg * 16 + Math.sin(phase * 2.2 + leg) * 10;
+      const kneeY = mastBottom - 26 + Math.cos(phase * 2.2 + leg) * 5;
+      const footX = hipX + leg * 24 + Math.cos(phase * 2.2 + leg) * 6;
+      ctx.beginPath();
+      ctx.moveTo(tx, mastBottom - 62);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, mastBottom);
+      ctx.stroke();
+    }
+
     // Support mast
     ctx.strokeStyle = "#8a6d42";
     ctx.lineWidth = 6;
@@ -654,10 +802,27 @@
     ctx.lineTo(tx, mastBottom);
     ctx.stroke();
 
-    // Wind-driven sails
-    const sailAngle = state.time * (0.9 + state.windForce * 2.5);
+    // Fluttering wind pennant
+    const pennantDir = state.windForce >= -0.02 ? 1 : -1;
+    const flutter = Math.sin(state.time * (5 + state.sculptureSpeed * 3)) * 5;
+    ctx.strokeStyle =
+      state.windCondition === "lull"
+        ? "rgba(233, 107, 107, 0.75)"
+        : "rgba(126, 232, 245, 0.75)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - bladeLen * 0.85);
+    ctx.quadraticCurveTo(
+      tx + pennantDir * 22,
+      ty - bladeLen * 0.85 + flutter,
+      tx + pennantDir * 42,
+      ty - bladeLen * 0.85 - flutter * 0.6
+    );
+    ctx.stroke();
+
+    // Wind-driven sails (smoothly driven by sculpturePhase)
     ctx.translate(tx, ty);
-    ctx.rotate(sailAngle);
+    ctx.rotate(phase * 1.45);
     for (let i = 0; i < 4; i += 1) {
       ctx.rotate(Math.PI / 2);
       ctx.strokeStyle = "#d4a962";
@@ -667,7 +832,12 @@
       ctx.lineTo(bladeLen, 0);
       ctx.stroke();
 
-      ctx.fillStyle = "rgba(232, 224, 206, 0.16)";
+      ctx.fillStyle =
+        state.windCondition === "gust"
+          ? "rgba(126, 232, 245, 0.24)"
+          : state.windCondition === "lull"
+          ? "rgba(233, 107, 107, 0.14)"
+          : "rgba(232, 224, 206, 0.16)";
       ctx.strokeStyle = "rgba(240, 203, 133, 0.5)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -684,6 +854,29 @@
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Clear visual feedback on canvas when a gust lull occurs
+    if (state.lullBannerAlpha > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = state.lullBannerAlpha;
+      ctx.fillStyle = "rgba(58, 22, 24, 0.86)";
+      ctx.strokeStyle = "rgba(233, 107, 107, 0.8)";
+      ctx.lineWidth = 1.5;
+      const bw = 248;
+      const bh = 28;
+      const bx = w * 0.14 - bw / 2 + 40;
+      const by = h - 78;
+      ctx.beginPath();
+      ctx.roundRect(Math.max(12, bx), by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffb3b3";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("GUST LULL — PUMP TO RECOVER", Math.max(12, bx) + bw / 2, by + 18);
+      ctx.restore();
+    }
   }
 
   function drawAqueductReservoir(w, h) {
@@ -1046,8 +1239,25 @@
 
     dom.windValue.textContent = `${state.windForce >= 0 ? "+" : ""}${windKt} kt`;
     dom.windArrow.style.transform = state.windForce >= 0 ? "rotate(0deg)" : "rotate(180deg)";
-    dom.windArrow.style.color = state.windForce >= 0 ? "#7ee8f5" : "#e9916b";
+    dom.windArrow.style.color =
+      state.windCondition === "lull"
+        ? "#e96b6b"
+        : state.windForce >= 0
+        ? "#7ee8f5"
+        : "#e9916b";
     dom.windBarFill.style.width = `${windPct}%`;
+
+    const windLabels = {
+      calm: "Calm Breeze",
+      steady: "Steady Wind",
+      gust: "Strong Gust!",
+      lull: "Gust Lull!"
+    };
+    dom.windStateLabel.textContent = windLabels[state.windCondition] || "Steady Wind";
+    dom.windCard.classList.toggle("lull", state.windCondition === "lull");
+    dom.windCard.classList.toggle("gust", state.windCondition === "gust");
+    dom.windStateLabel.classList.toggle("lull-text", state.windCondition === "lull");
+    dom.windStateLabel.classList.toggle("gust-text", state.windCondition === "gust");
 
     // Crank Momentum & Water-Flow HUD
     const momPct = Math.round((state.crankVelocity / 1.5) * 100);
@@ -1253,10 +1463,12 @@
       state.gateRejectedMsg = "";
       state.gateAttemptTimer = 0;
       state.winCelebrationTimer = 0;
+      AudioEngine.playGateOpen();
     } else {
       state.gateOpen = false;
       state.gateAttemptTimer = 0.75;
       state.gateRejectedMsg = zone === "below" ? "TOO LOW" : "TOO HIGH";
+      AudioEngine.playGateReject();
     }
     updateHUD();
   }
@@ -1292,6 +1504,7 @@
 
     dom.startBtn.addEventListener("click", startGame);
     dom.restartBtn.addEventListener("click", restartLevel);
+    dom.muteBtn.addEventListener("click", toggleMute);
     dom.openGateBtn.addEventListener("click", attemptOpenGate);
 
     dom.overlayPrimaryBtn.addEventListener("click", () => {
@@ -1447,6 +1660,8 @@
         }
       } else if (e.key === "r" || e.key === "R") {
         restartLevel();
+      } else if (e.key === "m" || e.key === "M") {
+        toggleMute();
       } else if (e.key === "p" || e.key === "P") {
         if (state.phase === "playing" || state.phase === "paused") {
           startGame();
