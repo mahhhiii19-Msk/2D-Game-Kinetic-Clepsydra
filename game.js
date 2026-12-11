@@ -138,32 +138,42 @@
     {
       id: 5,
       name: "Grand Kinetic Clepsydra",
-      kicker: "Phase 1 · Level 5",
-      targetLevel: 0.88,
-      targetLevelB: 0.72,
-      targetTolerance: 0.04,
+      kicker: "Phase 13 · Final Stage",
+      targetLevel: 0.65,
+      targetLevelB: 0.5,
+      stage2TargetA: 0.88,
+      stage2TargetB: 0.72,
+      stagesTotal: 2,
+      targetTolerance: 0.05,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 12,
-      windBase: 0.02,
-      windGustAmp: 0.46,
-      windFreq: 1.25,
-      siphonThreshold: 0.34,
-      siphonRate: 0.22,
-      friction: 0.52,
+      maxActions: 14,
+      windBase: 0.04,
+      windGustAmp: 0.44,
+      windFreq: 1.22,
+      siphonThreshold: 0.32,
+      siphonRate: 0.25,
+      friction: 0.5,
       impulsePower: 0.5,
       tutorialEnabled: false,
       dualLaneEnabled: true,
       gearPuzzleEnabled: true,
       gearNotches: [2, 3, 1],
+      gearJamEnabled: true,
+      gateTimingEnabled: true,
+      gustFrontEnabled: true,
+      shortLulls: true,
       gravityEnabled: true,
       gravityRotateEvery: 5,
-      windLabel: "Turbulent Gales",
-      scopeLabel: "Grand Dual-Lane Kinetic Clepsydra",
+      windLabel: "Turbulent Gales, Gust Fronts & Lulls",
+      scopeLabel: "2-Stage Grand Clepsydra · All Mechanics",
       mechanicKey: "grand_clepsydra",
       description:
-        "The master sculpture test: reach 90% capacity in just 9 actions amidst surging gales.",
-      note: "Playable with Phase 1 core mechanics; multi-stage clockwork locks are slated for Phase 3."
+        "The grand 2-stage finale! Align 3 gears, balance dual lanes through 4-way gravity shifts and gust fronts, and complete two timed gate calibrations.",
+      note: "Stage 1 targets 65% / 50%; Stage 2 raises targets to 88% / 72% with +5 bonus actions.",
+      winTitle: "Grand Clepsydra Mastered!",
+      winDesc:
+        "All kinetic gears, dual siphon lanes, gravity shifts, and timed gates are in harmony. You conquered Kinetic Clepsydra!"
     }
   ];
 
@@ -301,6 +311,8 @@
     gateRejectedMsgB: "",
     winCelebrationTimer: 0,
     winOverlayShown: false,
+    stageIndex: 1,
+    stageBannerTimer: 0,
     crankHovered: false,
     crankPulseFlash: 0,
     crankPulseDir: 1,
@@ -414,9 +426,16 @@
     };
   }
 
+  function getTargetForLane(level, lane = "A") {
+    if ((level.stagesTotal || 1) > 1 && state.stageIndex === 2) {
+      return lane === "B" ? (level.stage2TargetB ?? 0.72) : (level.stage2TargetA ?? 0.88);
+    }
+    return lane === "B" ? (level.targetLevelB ?? 0.6) : level.targetLevel;
+  }
+
   function getTargetRange(level, lane = "A") {
     const tol = level.targetTolerance || 0.05;
-    const target = lane === "B" ? (level.targetLevelB ?? 0.6) : level.targetLevel;
+    const target = getTargetForLane(level, lane);
     return {
       min: Math.max(level.minLevel ?? 0, target - tol),
       max: Math.min(level.maxLevel ?? 1, target + tol)
@@ -577,6 +596,8 @@
     state.gateRejectedMsgB = "";
     state.winCelebrationTimer = 0;
     state.winOverlayShown = false;
+    state.stageIndex = 1;
+    state.stageBannerTimer = 0;
     state.crankPulseFlash = 0;
     state.crankPulseDir = 1;
     state.actionFeedbacks = [];
@@ -1086,9 +1107,30 @@
       }
     }
 
+    if (state.stageBannerTimer > 0) {
+      state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
+    }
+
     if (areAllGatesOpen(level)) {
       state.winCelebrationTimer += dt;
-      if (!state.winOverlayShown && state.winCelebrationTimer >= 0.95) {
+      const totalStages = level.stagesTotal || 1;
+      if (state.stageIndex < totalStages && state.winCelebrationTimer >= 0.85) {
+        // Advance to next calibration stage in Level 5
+        state.stageIndex += 1;
+        state.gateOpen = false;
+        state.gateOpenB = false;
+        state.gateRejectedMsg = "";
+        state.gateRejectedMsgB = "";
+        state.actionsLeft += 5;
+        state.winCelebrationTimer = 0;
+        state.stageBannerTimer = 2.4;
+        AudioEngine.playGravityShift();
+        updateHUD();
+      } else if (
+        state.stageIndex >= totalStages &&
+        !state.winOverlayShown &&
+        state.winCelebrationTimer >= 0.95
+      ) {
         state.winOverlayShown = true;
         state.phase = "won";
         AudioEngine.playWin();
@@ -1185,6 +1227,22 @@
     ctx.beginPath();
     ctx.arc(0, outerR, 5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Level 5 Grand Kinetic Clepsydra ornate outer crown
+    if (level.id === 5) {
+      ctx.strokeStyle = "rgba(240, 203, 133, 0.32)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR + 18, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 8; k += 1) {
+        const ka = (k * Math.PI) / 4;
+        ctx.fillStyle = "rgba(126, 232, 245, 0.45)";
+        ctx.beginPath();
+        ctx.arc(Math.cos(ka) * (outerR + 18), Math.sin(ka) * (outerR + 18), 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
@@ -1262,6 +1320,27 @@
       ctx.font = "700 11px Inter, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("GEAR SLIPPED — ALIGN [E]!", w / 2, by + 17);
+      ctx.restore();
+    }
+
+    if (state.stageBannerTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.stageBannerTimer * 1.4);
+      const bw = 290;
+      const bh = 30;
+      const bx = w / 2 - bw / 2;
+      const by = 126;
+      ctx.fillStyle = "rgba(18, 46, 38, 0.92)";
+      ctx.strokeStyle = "#4fd198";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#7ef5c4";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`STAGE ${state.stageIndex}/2 — FINAL CALIBRATION!`, w / 2, by + 19);
       ctx.restore();
     }
 
@@ -2018,7 +2097,7 @@
         vh: h - 42 - vy,
         actualLevel: state.vesselLevel,
         displayLevel: state.displayVesselLevel,
-        targetLevel: level.targetLevel,
+        targetLevel: getTargetForLane(level, "A"),
         range: getTargetRange(level, "A"),
         zone: getVesselZone(level, "A"),
         bubbles: state.bubbles,
@@ -2040,7 +2119,7 @@
       vh: h - 42 - vyA,
       actualLevel: state.vesselLevel,
       displayLevel: state.displayVesselLevel,
-      targetLevel: level.targetLevel,
+      targetLevel: getTargetForLane(level, "A"),
       range: getTargetRange(level, "A"),
       zone: getVesselZone(level, "A"),
       bubbles: state.bubbles,
@@ -2057,7 +2136,7 @@
       vh: h - 42 - vyB,
       actualLevel: state.vesselLevelB,
       displayLevel: state.displayVesselLevelB,
-      targetLevel: level.targetLevelB ?? 0.6,
+      targetLevel: getTargetForLane(level, "B"),
       range: getTargetRange(level, "B"),
       zone: getVesselZone(level, "B"),
       bubbles: state.bubblesB,
@@ -2265,7 +2344,7 @@
     dom.vesselBarFill.classList.toggle("above", zoneA === "above");
     dom.vesselTargetBand.style.left = `${Math.round(rangeA.min * 100)}%`;
     dom.vesselTargetBand.style.width = `${Math.max(2, Math.round((rangeA.max - rangeA.min) * 100))}%`;
-    dom.vesselTargetMarker.style.left = `${Math.round(level.targetLevel * 100)}%`;
+    dom.vesselTargetMarker.style.left = `${Math.round(getTargetForLane(level, "A") * 100)}%`;
 
     dom.vesselBRow.classList.toggle("hidden", !level.dualLaneEnabled);
     dom.laneSwitchRow.classList.toggle("hidden", !level.dualLaneEnabled);
@@ -2288,7 +2367,7 @@
         2,
         Math.round((rangeB.max - rangeB.min) * 100)
       )}%`;
-      dom.vesselBTargetMarker.style.left = `${Math.round((level.targetLevelB ?? 0.6) * 100)}%`;
+      dom.vesselBTargetMarker.style.left = `${Math.round(getTargetForLane(level, "B") * 100)}%`;
 
       dom.laneABtn.classList.toggle("active", state.activeLane === "A");
       dom.laneBBtn.classList.toggle("active", state.activeLane === "B");
@@ -2339,7 +2418,8 @@
     if (level.dualLaneEnabled) {
       const aText = state.gateOpen ? "A:OPEN" : state.gateRejectedMsg || "A:LOCK";
       const bText = state.gateOpenB ? "B:OPEN" : state.gateRejectedMsgB || "B:LOCK";
-      dom.gateStatusBadge.textContent = `${aText} · ${bText}`;
+      const stagePrefix = (level.stagesTotal || 1) > 1 ? `S${state.stageIndex}/${level.stagesTotal} · ` : "";
+      dom.gateStatusBadge.textContent = `${stagePrefix}${aText} · ${bText}`;
     } else {
       dom.gateStatusBadge.textContent = state.gateOpen
         ? "OPEN"
@@ -2449,7 +2529,10 @@
       dom.overlayDesc.textContent = "Resume when you are ready to continue pumping the momentum crank.";
       dom.overlayPrimaryBtn.textContent = "Resume";
     } else if (state.phase === "won") {
-      dom.overlayKicker.textContent = "Sluice Gate Opened";
+      dom.overlayKicker.textContent =
+        state.levelIndex === LEVELS.length - 1
+          ? "Final Victory · All Stages Complete"
+          : "Sluice Gate Opened";
       dom.overlayTitle.textContent = level.winTitle || "Level Complete!";
       dom.overlayDesc.textContent = level.winDesc
         ? level.winDesc
@@ -2467,9 +2550,9 @@
       dom.statActions.textContent = `${state.actionsUsed} / ${level.maxActions}`;
       dom.statRpm.textContent = `${state.peakRpm} RPM`;
       dom.overlayPrimaryBtn.textContent = "Replay Level";
-      if (state.levelIndex < LEVELS.length - 1) {
-        dom.overlayNextBtn.classList.remove("hidden");
-      }
+      dom.overlayNextBtn.classList.remove("hidden");
+      dom.overlayNextBtn.textContent =
+        state.levelIndex < LEVELS.length - 1 ? "Next Level" : "Play From Level 1";
     } else if (state.phase === "lost") {
       dom.overlayKicker.textContent = "Momentum Exhausted";
       dom.overlayTitle.textContent = "Out of Actions";
@@ -2658,6 +2741,8 @@
     dom.overlayNextBtn.addEventListener("click", () => {
       if (state.levelIndex < LEVELS.length - 1) {
         loadLevel(state.levelIndex + 1, true);
+      } else {
+        loadLevel(0, true);
       }
     });
 
