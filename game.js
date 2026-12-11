@@ -42,32 +42,32 @@
     {
       id: 2,
       name: "Split Siphon Lanes",
-      kicker: "Phase 1 · Level 2",
+      kicker: "Phase 8 · Level 2",
       targetLevel: 0.8,
       targetLevelB: 0.6,
       targetTolerance: 0.05,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 13,
+      maxActions: 14,
       windBase: 0.2,
-      windGustAmp: 0.22,
-      windFreq: 0.75,
+      windGustAmp: 0.24,
+      windFreq: 0.78,
       siphonThreshold: 0.28,
-      siphonRate: 0.22,
+      siphonRate: 0.23,
       friction: 0.45,
       impulsePower: 0.48,
       tutorialEnabled: false,
       dualLaneEnabled: true,
       gearPuzzleEnabled: true,
       gearNotches: [1, 3],
-      gravityEnabled: false,
+      gravityEnabled: true,
       gravityRotateEvery: 5,
-      windLabel: "Shifting Breeze",
-      scopeLabel: "Dual Siphon Lanes Active",
+      windLabel: "Controlled Gusts & Lulls",
+      scopeLabel: "Dual Lanes, Dual Gates, Gears & Gravity",
       mechanicKey: "split_lanes",
       description:
-        "Higher target fill with tighter action economy. Future phases will introduce dual diverter valves between siphon lanes.",
-      note: "Playable with Phase 1 core mechanics; dual-lane valve routing is slated for Phase 2."
+        "Align both kinetic gears [E], switch between Lane A (80%) and Lane B (60%) with [S], adapt to 5-action gravity shifts, and open both sluice gates [G] with proper timing.",
+      note: "Level 2 Split-Lane Challenge: align gears, balance both vessels, and time Gate A & Gate B."
     },
     {
       id: 3,
@@ -274,12 +274,19 @@
     vesselLevelB: 0,
     displayVesselLevelB: 0,
     waterWaveAmp: 0.8,
+    waterWaveAmpB: 0.8,
+    waterSlosh: 0,
+    waterSloshVel: 0,
     actionsLeft: 12,
     actionsUsed: 0,
     gateOpen: false,
     gateProgress: 0,
+    gateOpenB: false,
+    gateProgressB: 0,
     gateAttemptTimer: 0,
+    gateAttemptTimerB: 0,
     gateRejectedMsg: "",
+    gateRejectedMsgB: "",
     winCelebrationTimer: 0,
     winOverlayShown: false,
     crankHovered: false,
@@ -297,6 +304,7 @@
     tutorialDismissed: false,
     tutorialStep: 1,
     particles: [],
+    splashes: [],
     bubbles: [],
     bubblesB: [],
     gears: [],
@@ -420,6 +428,10 @@
     return zoneA === "match" && zoneB === "match";
   }
 
+  function areAllGatesOpen(level) {
+    return level.dualLaneEnabled ? state.gateOpen && state.gateOpenB : state.gateOpen;
+  }
+
   function switchLane(targetLane = null) {
     const level = getCurrentLevel();
     if (!level.dualLaneEnabled || state.gateOpen) return;
@@ -525,12 +537,19 @@
     state.vesselLevelB = 0;
     state.displayVesselLevelB = 0;
     state.waterWaveAmp = 0.8;
+    state.waterWaveAmpB = 0.8;
+    state.waterSlosh = 0;
+    state.waterSloshVel = 0;
     state.actionsLeft = level.maxActions;
     state.actionsUsed = 0;
     state.gateOpen = false;
     state.gateProgress = 0;
+    state.gateOpenB = false;
+    state.gateProgressB = 0;
     state.gateAttemptTimer = 0;
+    state.gateAttemptTimerB = 0;
     state.gateRejectedMsg = "";
+    state.gateRejectedMsgB = "";
     state.winCelebrationTimer = 0;
     state.winOverlayShown = false;
     state.crankPulseFlash = 0;
@@ -543,6 +562,7 @@
     state.tutorialDismissed = false;
     state.tutorialStep = 1;
     state.particles = [];
+    state.splashes = [];
     state.bubbles = [];
     state.bubblesB = [];
     initGears(level);
@@ -584,7 +604,7 @@
     if (state.phase === "ready") {
       startGame();
     }
-    if (state.phase !== "playing" || state.gateOpen) {
+    if (state.phase !== "playing" || areAllGatesOpen(getCurrentLevel())) {
       return;
     }
     if (state.actionsLeft <= 0) {
@@ -643,17 +663,36 @@
   }
 
   function spawnWaterDroplet(x, y) {
-    if (state.particles.length > 60) {
+    if (state.particles.length >= 60) {
       return;
     }
+    const grav = getGravityVector();
     state.particles.push({
       x: x + (Math.random() - 0.5) * 8,
       y,
-      vx: (Math.random() - 0.5) * 18,
-      vy: 45 + Math.random() * 55,
-      radius: 2.2 + Math.random() * 2.2,
+      vx: grav.x * 20 + (Math.random() - 0.5) * 18,
+      vy: grav.y * 35 + 25 + Math.random() * 35,
+      radius: 2 + Math.random() * 2,
       life: 1
     });
+  }
+
+  function spawnWaterSplash(x, y) {
+    if (state.splashes.length >= 36) {
+      return;
+    }
+    const grav = getGravityVector();
+    const count = 2;
+    for (let i = 0; i < count; i += 1) {
+      state.splashes.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y,
+        vx: -grav.x * (18 + Math.random() * 20) + (Math.random() - 0.5) * 34,
+        vy: -grav.y * (24 + Math.random() * 28) - 12,
+        radius: 1.4 + Math.random() * 1.6,
+        life: 0.85
+      });
+    }
   }
 
   function updateWindConditions(dt, level) {
@@ -724,7 +763,7 @@
     }
 
     // Hold-to-pump cadence
-    if (state.holdActive && state.actionsLeft > 0 && !state.gateOpen) {
+    if (state.holdActive && state.actionsLeft > 0 && !areAllGatesOpen(level)) {
       state.holdTimer += dt;
       if (state.holdTimer >= 0.42) {
         state.holdTimer = 0;
@@ -799,7 +838,7 @@
       ? state.geometry.height * 0.42
       : state.geometry.height * 0.36;
 
-    if (gearsReady && state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
+    if (gearsReady && state.crankVelocity >= level.siphonThreshold && !areAllGatesOpen(level)) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
       state.siphonFlow = Math.max(0.12, Math.min(1.4, effectiveRatio * windAssist * gravityAssist));
@@ -824,7 +863,11 @@
           speed: 0.25 + Math.random() * 0.35
         });
       }
-    } else if (state.crankVelocity <= -level.siphonThreshold && !state.gateOpen && activeLevel > 0) {
+    } else if (
+      state.crankVelocity <= -level.siphonThreshold &&
+      !areAllGatesOpen(level) &&
+      activeLevel > 0
+    ) {
       const reverseRatio =
         (Math.abs(state.crankVelocity) - level.siphonThreshold) / (1.15 - level.siphonThreshold);
       state.siphonFlow = -Math.max(0.1, Math.min(0.85, reverseRatio));
@@ -885,16 +928,33 @@
       updateTutorialUI();
     }
 
-    // Gate opening / failed-timing closing animation
+    // Gate opening / failed-timing closing animation (Gate A & Gate B)
     if (state.gateAttemptTimer > 0) {
       state.gateAttemptTimer = Math.max(0, state.gateAttemptTimer - dt);
-      if (state.gateAttemptTimer === 0) {
-        state.gateRejectedMsg = "";
-      }
+      if (state.gateAttemptTimer === 0) state.gateRejectedMsg = "";
+    }
+    if (state.gateAttemptTimerB > 0) {
+      state.gateAttemptTimerB = Math.max(0, state.gateAttemptTimerB - dt);
+      if (state.gateAttemptTimerB === 0) state.gateRejectedMsgB = "";
     }
 
     if (state.gateOpen) {
       state.gateProgress = Math.min(1, state.gateProgress + dt * 1.35);
+    } else {
+      const targetClosedA = state.gateAttemptTimer > 0.45 ? 0.18 : 0;
+      state.gateProgress += (targetClosedA - state.gateProgress) * Math.min(1, dt * 10);
+    }
+
+    if (level.dualLaneEnabled) {
+      if (state.gateOpenB) {
+        state.gateProgressB = Math.min(1, state.gateProgressB + dt * 1.35);
+      } else {
+        const targetClosedB = state.gateAttemptTimerB > 0.45 ? 0.18 : 0;
+        state.gateProgressB += (targetClosedB - state.gateProgressB) * Math.min(1, dt * 10);
+      }
+    }
+
+    if (areAllGatesOpen(level)) {
       state.winCelebrationTimer += dt;
       if (!state.winOverlayShown && state.winCelebrationTimer >= 0.95) {
         state.winOverlayShown = true;
@@ -903,10 +963,6 @@
         updateOverlayUI();
       }
     } else {
-      // Animate gate closing (or brief rattle lift during rejected timing attempt)
-      const targetClosedProgress = state.gateAttemptTimer > 0.45 ? 0.18 : 0;
-      state.gateProgress += (targetClosedProgress - state.gateProgress) * Math.min(1, dt * 10);
-
       if (
         state.actionsLeft <= 0 &&
         Math.abs(state.crankVelocity) < level.siphonThreshold &&
@@ -1110,6 +1166,23 @@
     ctx.beginPath();
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
+
+    // Level 2+ enhanced counter-rotating inner kinetic sculpture ring
+    if (getCurrentLevel().id >= 2) {
+      ctx.rotate(-phase * 2.6);
+      ctx.strokeStyle = "rgba(126, 232, 245, 0.45)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, bladeLen * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let j = 0; j < 3; j += 1) {
+        const a = (j * Math.PI * 2) / 3;
+        ctx.fillStyle = "rgba(240, 203, 133, 0.7)";
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * bladeLen * 0.48, Math.sin(a) * bladeLen * 0.48, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.restore();
 
     // Gravity-aligned kinetic plumb pendulum on sculpture mast
@@ -1691,46 +1764,79 @@
     });
   }
 
-  function drawSluiceGate(w, h) {
-    const gx = w * 0.85;
-    const groundY = h - 42;
-    const gateH = 96;
-    const gateW = 24;
-    const slideOffset = state.gateProgress * 64;
-    const rattleX =
-      state.gateAttemptTimer > 0 ? Math.sin(state.time * 55) * 2.5 * state.gateAttemptTimer : 0;
+  function drawSingleGate(gx, groundY, gateW, gateH, isOpen, progress, attemptTimer, rejectedMsg, label, w) {
+    const slideOffset = progress * 64;
+    const rattleX = attemptTimer > 0 ? Math.sin(state.time * 55) * 2.5 * attemptTimer : 0;
 
     ctx.save();
-    // Gate frame
     ctx.fillStyle = "#22363e";
-    ctx.strokeStyle = state.gateRejectedMsg ? "#e96b6b" : "#d4a962";
+    ctx.strokeStyle = rejectedMsg ? "#e96b6b" : "#d4a962";
     ctx.lineWidth = 2;
-    ctx.fillRect(gx - 6, groundY - gateH - 12, gateW + 12, gateH + 12);
-    ctx.strokeRect(gx - 6, groundY - gateH - 12, gateW + 12, gateH + 12);
+    ctx.fillRect(gx - 5, groundY - gateH - 10, gateW + 10, gateH + 10);
+    ctx.strokeRect(gx - 5, groundY - gateH - 10, gateW + 10, gateH + 10);
 
-    // Sliding brass gate plate
-    ctx.fillStyle = state.gateOpen ? "#4fd198" : state.gateRejectedMsg ? "#e96b6b" : "#c8744b";
+    ctx.fillStyle = isOpen ? "#4fd198" : rejectedMsg ? "#e96b6b" : "#c8744b";
     ctx.fillRect(gx + rattleX, groundY - gateH - slideOffset, gateW, gateH);
 
-    // Outflow stream when open
-    if (state.gateOpen && state.gateProgress > 0.15) {
+    if (isOpen && progress > 0.15) {
       ctx.fillStyle = "rgba(91, 224, 242, 0.75)";
-      ctx.fillRect(gx + 4, groundY - 26 * state.gateProgress, w - gx, 26 * state.gateProgress);
+      ctx.fillRect(gx + 3, groundY - 22 * progress, w - gx, 22 * progress);
     }
 
-    ctx.fillStyle = state.gateOpen ? "#4fd198" : state.gateRejectedMsg ? "#e96b6b" : "#f0cb85";
-    ctx.font = "700 11px Inter, sans-serif";
+    ctx.fillStyle = isOpen ? "#4fd198" : rejectedMsg ? "#e96b6b" : "#f0cb85";
+    ctx.font = "700 10px Inter, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      state.gateOpen
-        ? "GATE OPEN"
-        : state.gateRejectedMsg
-        ? `LOCKED (${state.gateRejectedMsg})`
-        : "CLICK GATE / [G]",
+      isOpen ? `${label} OPEN` : rejectedMsg ? `${label}: ${rejectedMsg}` : `${label} [G]`,
       gx + gateW / 2,
-      groundY - gateH - 20
+      groundY - gateH - 18
     );
     ctx.restore();
+  }
+
+  function drawSluiceGate(w, h) {
+    const level = getCurrentLevel();
+    const groundY = h - 42;
+    if (!level.dualLaneEnabled) {
+      drawSingleGate(
+        w * 0.85,
+        groundY,
+        24,
+        96,
+        state.gateOpen,
+        state.gateProgress,
+        state.gateAttemptTimer,
+        state.gateRejectedMsg,
+        "GATE",
+        w
+      );
+      return;
+    }
+
+    drawSingleGate(
+      w * 0.84,
+      groundY,
+      20,
+      92,
+      state.gateOpen,
+      state.gateProgress,
+      state.gateAttemptTimer,
+      state.gateRejectedMsg,
+      "G-A",
+      w
+    );
+    drawSingleGate(
+      w * 0.915,
+      groundY,
+      20,
+      78,
+      state.gateOpenB,
+      state.gateProgressB,
+      state.gateAttemptTimerB,
+      state.gateRejectedMsgB,
+      "G-B",
+      w
+    );
   }
 
   function drawParticles() {
@@ -1895,16 +2001,28 @@
     }
     dom.gravityCard.classList.toggle("shifted", state.gravityBannerTimer > 0.6);
 
-    dom.gateStatusBadge.textContent = state.gateOpen
-      ? "OPEN"
-      : state.gateRejectedMsg
-      ? state.gateRejectedMsg
-      : "LOCKED";
-    dom.gateStatusBadge.classList.toggle("open", state.gateOpen);
-    dom.gateStatusBadge.classList.toggle("rejected", Boolean(state.gateRejectedMsg));
-    dom.openGateBtn.classList.toggle("ready", readyGate && !state.gateOpen);
-    dom.openGateBtn.disabled = state.gateOpen;
-    dom.openGateBtn.textContent = state.gateOpen ? "Gate Open" : "Open Gate (G)";
+    const allGatesOpen = areAllGatesOpen(level);
+    const anyGateRejected = Boolean(state.gateRejectedMsg || state.gateRejectedMsgB);
+    if (level.dualLaneEnabled) {
+      const aText = state.gateOpen ? "A:OPEN" : state.gateRejectedMsg || "A:LOCK";
+      const bText = state.gateOpenB ? "B:OPEN" : state.gateRejectedMsgB || "B:LOCK";
+      dom.gateStatusBadge.textContent = `${aText} · ${bText}`;
+    } else {
+      dom.gateStatusBadge.textContent = state.gateOpen
+        ? "OPEN"
+        : state.gateRejectedMsg
+        ? state.gateRejectedMsg
+        : "LOCKED";
+    }
+    dom.gateStatusBadge.classList.toggle("open", allGatesOpen);
+    dom.gateStatusBadge.classList.toggle("rejected", !allGatesOpen && anyGateRejected);
+
+    const anyGateReadyToTrigger =
+      (zoneA === "match" && !state.gateOpen) ||
+      (level.dualLaneEnabled && getVesselZone(level, "B") === "match" && !state.gateOpenB);
+    dom.openGateBtn.classList.toggle("ready", anyGateReadyToTrigger && !allGatesOpen);
+    dom.openGateBtn.disabled = allGatesOpen;
+    dom.openGateBtn.textContent = allGatesOpen ? "Gates Open" : "Open Gate (G)";
 
     dom.crankStateLabel.textContent =
       state.siphonFlow > 0
@@ -1994,11 +2112,17 @@
     } else if (state.phase === "won") {
       dom.overlayKicker.textContent = "Sluice Gate Opened";
       dom.overlayTitle.textContent = "Level Complete!";
-      dom.overlayDesc.textContent = `The vessel reached ${Math.round(
-        state.vesselLevel * 100
-      )}% capacity and unlocked the brass sluice gate.`;
+      dom.overlayDesc.textContent = level.dualLaneEnabled
+        ? `Both vessels reached their target ranges (A: ${Math.round(
+            state.vesselLevel * 100
+          )}%, B: ${Math.round(state.vesselLevelB * 100)}%) and opened both sluice gates.`
+        : `The vessel reached ${Math.round(
+            state.vesselLevel * 100
+          )}% capacity and unlocked the brass sluice gate.`;
       dom.overlayStats.classList.remove("hidden");
-      dom.statWater.textContent = `${Math.round(state.vesselLevel * 100)}%`;
+      dom.statWater.textContent = level.dualLaneEnabled
+        ? `${Math.round(state.vesselLevel * 100)}% / ${Math.round(state.vesselLevelB * 100)}%`
+        : `${Math.round(state.vesselLevel * 100)}%`;
       dom.statActions.textContent = `${state.actionsUsed} / ${level.maxActions}`;
       dom.statRpm.textContent = `${state.peakRpm} RPM`;
       dom.overlayPrimaryBtn.textContent = "Replay Level";
@@ -2026,7 +2150,9 @@
     dom.infoModalKicker.textContent = `Level ${level.id} Configuration`;
     dom.infoModalTitle.textContent = level.name;
     dom.infoModalDesc.textContent = level.description;
-    dom.specTarget.textContent = `${Math.round(level.targetLevel * 100)}%`;
+    dom.specTarget.textContent = level.dualLaneEnabled
+      ? `A: ${Math.round(level.targetLevel * 100)}% · B: ${Math.round((level.targetLevelB ?? 0.6) * 100)}%`
+      : `${Math.round(level.targetLevel * 100)}%`;
     dom.specActions.textContent = `${level.maxActions} Actions`;
     dom.specWind.textContent = level.windLabel;
     dom.specScope.textContent = level.scopeLabel;
@@ -2036,29 +2162,69 @@
   // ============================================================================
   // 8. INPUT HANDLERS (Mouse, Touch, Keyboard)
   // ============================================================================
-  function attemptOpenGate() {
-    if (state.phase !== "playing" || state.gateOpen) {
+  function attemptOpenGate(targetGate = null) {
+    const level = getCurrentLevel();
+    if (state.phase !== "playing" || areAllGatesOpen(level)) {
       return;
     }
-    const level = getCurrentLevel();
-    if (isReadyToOpenGate(level)) {
-      state.gateOpen = true;
-      state.gateRejectedMsg = "";
-      state.gateAttemptTimer = 0;
+
+    if (!level.dualLaneEnabled) {
+      const zoneA = getVesselZone(level, "A");
+      if (zoneA === "match") {
+        state.gateOpen = true;
+        state.gateRejectedMsg = "";
+        state.gateAttemptTimer = 0;
+        state.winCelebrationTimer = 0;
+        AudioEngine.playGateOpen();
+      } else {
+        state.gateOpen = false;
+        state.gateAttemptTimer = 0.75;
+        state.gateRejectedMsg = zoneA === "below" ? "TOO LOW" : "TOO HIGH";
+        AudioEngine.playGateReject();
+      }
+      updateHUD();
+      return;
+    }
+
+    // Dual-lane mode: Gate A and Gate B open independently when their vessel is in target range
+    const zoneA = getVesselZone(level, "A");
+    const zoneB = getVesselZone(level, "B");
+    let openedAny = false;
+    let rejectedAny = false;
+
+    const tryGateA = targetGate === "A" || (targetGate === null && !state.gateOpen);
+    const tryGateB = targetGate === "B" || (targetGate === null && !state.gateOpenB);
+
+    if (tryGateA && !state.gateOpen) {
+      if (zoneA === "match") {
+        state.gateOpen = true;
+        state.gateRejectedMsg = "";
+        state.gateAttemptTimer = 0;
+        openedAny = true;
+      } else if (targetGate === "A" || zoneB !== "match") {
+        state.gateAttemptTimer = 0.75;
+        state.gateRejectedMsg = zoneA === "below" ? "LOW" : "HIGH";
+        rejectedAny = true;
+      }
+    }
+
+    if (tryGateB && !state.gateOpenB) {
+      if (zoneB === "match") {
+        state.gateOpenB = true;
+        state.gateRejectedMsgB = "";
+        state.gateAttemptTimerB = 0;
+        openedAny = true;
+      } else if (targetGate === "B" || zoneA !== "match") {
+        state.gateAttemptTimerB = 0.75;
+        state.gateRejectedMsgB = zoneB === "below" ? "LOW" : "HIGH";
+        rejectedAny = true;
+      }
+    }
+
+    if (openedAny) {
       state.winCelebrationTimer = 0;
       AudioEngine.playGateOpen();
-    } else {
-      state.gateOpen = false;
-      state.gateAttemptTimer = 0.75;
-      const zoneA = getVesselZone(level, "A");
-      if (!level.dualLaneEnabled) {
-        state.gateRejectedMsg = zoneA === "below" ? "TOO LOW" : "TOO HIGH";
-      } else if (zoneA !== "match") {
-        state.gateRejectedMsg = zoneA === "below" ? "V-A LOW" : "V-A HIGH";
-      } else {
-        const zoneB = getVesselZone(level, "B");
-        state.gateRejectedMsg = zoneB === "below" ? "V-B LOW" : "V-B HIGH";
-      }
+    } else if (rejectedAny) {
       AudioEngine.playGateReject();
     }
     updateHUD();
@@ -2093,13 +2259,23 @@
     return Math.hypot(dx, dy) <= state.geometry.crankRadius + 24;
   }
 
-  function isPointOnGate(clientX, clientY) {
+  function getGateAtPoint(clientX, clientY) {
+    const level = getCurrentLevel();
     const rect = dom.canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
-    const gx = state.geometry.width * 0.85;
     const groundY = state.geometry.height - 42;
-    return x >= gx - 16 && x <= gx + 42 && y >= groundY - 120 && y <= groundY;
+    if (y < groundY - 120 || y > groundY) return null;
+
+    if (!level.dualLaneEnabled) {
+      const gx = state.geometry.width * 0.85;
+      return x >= gx - 16 && x <= gx + 42 ? "A" : null;
+    }
+    const gxA = state.geometry.width * 0.84;
+    const gxB = state.geometry.width * 0.915;
+    if (x >= gxA - 10 && x <= gxA + 30) return "A";
+    if (x >= gxB - 10 && x <= gxB + 32) return "B";
+    return null;
   }
 
   function getPointerAngleFromCrank(clientX, clientY) {
@@ -2116,7 +2292,7 @@
     dom.startBtn.addEventListener("click", startGame);
     dom.restartBtn.addEventListener("click", restartLevel);
     dom.muteBtn.addEventListener("click", toggleMute);
-    dom.openGateBtn.addEventListener("click", attemptOpenGate);
+    dom.openGateBtn.addEventListener("click", () => attemptOpenGate(null));
     dom.laneABtn.addEventListener("click", () => switchLane("A"));
     dom.laneBBtn.addEventListener("click", () => switchLane("B"));
     dom.gearStepBtn.addEventListener("click", stepNextMisalignedGear);
@@ -2200,8 +2376,11 @@
         state.dragLastAngle = getPointerAngleFromCrank(e.clientX, e.clientY);
         state.dragAccumAngle = 0;
         state.dragTriggered = false;
-      } else if (isPointOnGate(e.clientX, e.clientY)) {
-        attemptOpenGate();
+      } else {
+        const clickedGate = getGateAtPoint(e.clientX, e.clientY);
+        if (clickedGate) {
+          attemptOpenGate(clickedGate);
+        }
       }
     });
 
