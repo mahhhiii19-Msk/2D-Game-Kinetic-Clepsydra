@@ -177,6 +177,18 @@
             <span><kbd>G</kbd> Gate</span>
           </div>
         </div>
+
+        <div class="panel-section progress-panel" id="progressPanel">
+          <div class="section-header">
+            <h2>Progress</h2>
+            <span class="phase-tag" id="progressFraction">0 / 5 Done</span>
+          </div>
+          <div class="progress-mini-grid">
+            <div><span>Current</span><strong id="progressCurrentLevel">L1 · Active</strong></div>
+            <div><span>Gates Opened</span><strong id="progressGatesCount">0</strong></div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="achievementsBtn">Achievements (0 / 7)</button>
+        </div>
       </aside>
     </main>
 
@@ -189,6 +201,15 @@
         <p class="menu-tagline">
           Build crank momentum, ride shifting wind gusts, align brass gears, and master 4-way gravity to unlock every sluice gate.
         </p>
+        <div class="menu-progress-box">
+          <div class="menu-progress-head">
+            <span id="menuProgressText">Progress: 0 / 5 Levels</span>
+            <span id="menuAchievementsText">0 / 7 Achievements</span>
+          </div>
+          <div class="vessel-bar-track">
+            <div class="vessel-bar-fill match" id="menuProgressFill"></div>
+          </div>
+        </div>
         <div class="menu-btn-stack">
           <button type="button" class="btn btn-primary btn-lg" id="menuPlayBtn">Play</button>
           <button type="button" class="btn btn-secondary btn-lg" id="menuLevelsBtn">Select Level</button>
@@ -240,12 +261,42 @@
               <strong>Level Progression</strong>
               <p class="setting-desc" id="progressSummaryText">Level 1 of 5 unlocked.</p>
             </div>
-            <button type="button" class="btn btn-ghost" id="resetProgressBtn">Reset Locks</button>
+            <button type="button" class="btn btn-ghost" id="resetProgressBtn">Reset Progress</button>
+          </div>
+          <div class="reset-confirm-row hidden" id="resetConfirmRow">
+            <span>Reset all levels, gate counts, and achievements?</span>
+            <div class="reset-confirm-actions">
+              <button type="button" class="btn btn-danger-sm" id="confirmResetBtn">Confirm Reset</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="cancelResetBtn">Cancel</button>
+            </div>
           </div>
           <div class="modal-footer-row">
             <button type="button" class="btn btn-ghost" id="settingsBackBtn">Back to Menu</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Achievements Modal -->
+    <div class="modal-backdrop hidden" id="achievementsModal" role="dialog" aria-modal="true" aria-labelledby="achievementsTitle">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <span class="overlay-kicker">Player Milestones</span>
+            <h2 id="achievementsTitle">Achievements</h2>
+          </div>
+          <button type="button" class="btn btn-ghost" id="closeAchievementsBtn" aria-label="Close achievements">✕</button>
+        </div>
+        <div class="achievements-grid" id="achievementsGrid"></div>
+      </div>
+    </div>
+
+    <!-- Achievement Toast Notification -->
+    <div class="achievement-toast hidden" id="achievementToast" role="status" aria-live="polite">
+      <span class="toast-icon" aria-hidden="true">★</span>
+      <div>
+        <span class="toast-kicker">Achievement Unlocked</span>
+        <strong id="achievementToastTitle">First Flow</strong>
       </div>
     </div>
 

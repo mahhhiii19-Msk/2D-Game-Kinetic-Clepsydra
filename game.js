@@ -257,7 +257,22 @@
     settingsMuteBtn: document.getElementById("settingsMuteBtn"),
     progressSummaryText: document.getElementById("progressSummaryText"),
     resetProgressBtn: document.getElementById("resetProgressBtn"),
+    resetConfirmRow: document.getElementById("resetConfirmRow"),
+    confirmResetBtn: document.getElementById("confirmResetBtn"),
+    cancelResetBtn: document.getElementById("cancelResetBtn"),
     settingsBackBtn: document.getElementById("settingsBackBtn"),
+    progressFraction: document.getElementById("progressFraction"),
+    progressCurrentLevel: document.getElementById("progressCurrentLevel"),
+    progressGatesCount: document.getElementById("progressGatesCount"),
+    achievementsBtn: document.getElementById("achievementsBtn"),
+    menuProgressText: document.getElementById("menuProgressText"),
+    menuAchievementsText: document.getElementById("menuAchievementsText"),
+    menuProgressFill: document.getElementById("menuProgressFill"),
+    achievementsModal: document.getElementById("achievementsModal"),
+    closeAchievementsBtn: document.getElementById("closeAchievementsBtn"),
+    achievementsGrid: document.getElementById("achievementsGrid"),
+    achievementToast: document.getElementById("achievementToast"),
+    achievementToastTitle: document.getElementById("achievementToastTitle"),
     infoModal: document.getElementById("infoModal"),
     infoModalKicker: document.getElementById("infoModalKicker"),
     infoModalTitle: document.getElementById("infoModalTitle"),
@@ -337,6 +352,9 @@
     gearSoundTimer: 0,
     unlockedUpTo: 1,
     completedLevels: [],
+    gatesOpenedTotal: 0,
+    unlockedAchievements: [],
+    toastTimer: null,
     crankHovered: false,
     crankPulseFlash: 0,
     crankPulseDir: 1,
@@ -454,6 +472,16 @@
 
   const PROGRESS_STORAGE_KEY = "kinetic_clepsydra_progress_v1";
 
+  const ACHIEVEMENTS = [
+    { id: "lvl_1", title: "First Flow", desc: "Complete Level 1: Clepsydra Basics." },
+    { id: "lvl_2", title: "Split-Lane Master", desc: "Complete Level 2: Split Siphon Lanes." },
+    { id: "lvl_3", title: "Gravity Whisperer", desc: "Complete Level 3: Rotating Gravity." },
+    { id: "lvl_4", title: "Storm & Gear Tactician", desc: "Complete Level 4: Gust and Gear Challenge." },
+    { id: "lvl_5", title: "Grand Horologist", desc: "Complete Level 5: Grand Kinetic Clepsydra." },
+    { id: "all_levels", title: "Master of the Clepsydra", desc: "Complete all five levels in the game." },
+    { id: "gate_10", title: "Precision Gatekeeper", desc: "Successfully open 10 sluice gates." }
+  ];
+
   function loadProgress() {
     try {
       const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
@@ -467,6 +495,14 @@
           (id) => typeof id === "number" && id >= 1 && id <= LEVELS.length
         );
       }
+      if (typeof parsed.gatesOpenedTotal === "number" && parsed.gatesOpenedTotal >= 0) {
+        state.gatesOpenedTotal = parsed.gatesOpenedTotal;
+      }
+      if (Array.isArray(parsed.unlockedAchievements)) {
+        state.unlockedAchievements = parsed.unlockedAchievements.filter(
+          (id) => typeof id === "string" && ACHIEVEMENTS.some((a) => a.id === id)
+        );
+      }
     } catch (_) {
       // Ignore storage access errors
     }
@@ -478,12 +514,45 @@
         PROGRESS_STORAGE_KEY,
         JSON.stringify({
           unlockedUpTo: state.unlockedUpTo,
-          completedLevels: state.completedLevels
+          completedLevels: state.completedLevels,
+          gatesOpenedTotal: state.gatesOpenedTotal,
+          unlockedAchievements: state.unlockedAchievements
         })
       );
     } catch (_) {
       // Ignore storage access errors
     }
+  }
+
+  function showAchievementToast(title) {
+    dom.achievementToastTitle.textContent = title;
+    dom.achievementToast.classList.remove("hidden");
+    if (state.toastTimer) {
+      clearTimeout(state.toastTimer);
+    }
+    state.toastTimer = setTimeout(() => {
+      dom.achievementToast.classList.add("hidden");
+    }, 3400);
+  }
+
+  function grantAchievement(id) {
+    if (state.unlockedAchievements.includes(id)) return;
+    const item = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!item) return;
+    state.unlockedAchievements.push(id);
+    saveProgress();
+    showAchievementToast(item.title);
+    renderAchievementsGrid();
+    updateProgressUI();
+  }
+
+  function recordGateOpened() {
+    state.gatesOpenedTotal += 1;
+    saveProgress();
+    if (state.gatesOpenedTotal >= 10) {
+      grantAchievement("gate_10");
+    }
+    updateProgressUI();
   }
 
   function unlockNextLevel(completedId) {
@@ -493,19 +562,28 @@
     if (completedId >= state.unlockedUpTo && completedId < LEVELS.length) {
       state.unlockedUpTo = completedId + 1;
     }
+    grantAchievement(`lvl_${completedId}`);
+    if (state.completedLevels.length >= LEVELS.length) {
+      grantAchievement("all_levels");
+    }
     saveProgress();
     renderLevelList();
     renderLevelSelectGrid();
     updateSettingsUI();
+    updateProgressUI();
   }
 
   function resetProgress() {
     state.unlockedUpTo = 1;
     state.completedLevels = [];
+    state.gatesOpenedTotal = 0;
+    state.unlockedAchievements = [];
     saveProgress();
     loadLevel(0, false);
     renderLevelSelectGrid();
+    renderAchievementsGrid();
     updateSettingsUI();
+    updateProgressUI();
   }
 
   function toggleMute() {
@@ -735,6 +813,7 @@
     updateTutorialUI();
     updateOverlayUI();
     updateHUD();
+    updateProgressUI();
   }
 
   function startGame() {
@@ -2827,6 +2906,39 @@
     });
   }
 
+  function updateProgressUI() {
+    const level = getCurrentLevel();
+    const doneCount = state.completedLevels.length;
+    const isDone = state.completedLevels.includes(level.id);
+    const achCount = state.unlockedAchievements.length;
+
+    dom.progressFraction.textContent = `${doneCount} / ${LEVELS.length} Done`;
+    dom.progressCurrentLevel.textContent = `L${level.id} · ${isDone ? "Done ✓" : "Active"}`;
+    dom.progressGatesCount.textContent = String(state.gatesOpenedTotal);
+    dom.achievementsBtn.textContent = `Achievements (${achCount} / ${ACHIEVEMENTS.length})`;
+
+    dom.menuProgressText.textContent = `Progress: ${doneCount} / ${LEVELS.length} Levels`;
+    dom.menuAchievementsText.textContent = `${achCount} / ${ACHIEVEMENTS.length} Achievements`;
+    dom.menuProgressFill.style.width = `${Math.round((doneCount / LEVELS.length) * 100)}%`;
+  }
+
+  function renderAchievementsGrid() {
+    dom.achievementsGrid.innerHTML = "";
+    for (const ach of ACHIEVEMENTS) {
+      const unlocked = state.unlockedAchievements.includes(ach.id);
+      const card = document.createElement("div");
+      card.className = `achievement-card${unlocked ? " unlocked" : ""}`;
+      card.innerHTML = `
+        <div class="achievement-card-head">
+          <span>${ach.title}</span>
+          <span>${unlocked ? "★ Unlocked" : "Locked"}</span>
+        </div>
+        <p>${ach.desc}</p>
+      `;
+      dom.achievementsGrid.appendChild(card);
+    }
+  }
+
   function updateSettingsUI() {
     if (dom.progressSummaryText) {
       dom.progressSummaryText.textContent = `${state.unlockedUpTo} of ${LEVELS.length} levels unlocked (${state.completedLevels.length} completed).`;
@@ -2896,15 +3008,18 @@
           ? "Final Victory · All Stages Complete"
           : "Sluice Gate Opened";
       dom.overlayTitle.textContent = level.winTitle || "Level Complete!";
-      dom.overlayDesc.textContent = level.winDesc
-        ? level.winDesc
-        : level.dualLaneEnabled
-        ? `Both vessels reached their target ranges (A: ${Math.round(
-            state.vesselLevel * 100
-          )}%, B: ${Math.round(state.vesselLevelB * 100)}%) and opened both sluice gates.`
-        : `The vessel reached ${Math.round(
-            state.vesselLevel * 100
-          )}% capacity and unlocked the brass sluice gate.`;
+      dom.overlayDesc.textContent =
+        state.levelIndex === LEVELS.length - 1
+          ? `${level.winDesc} Summary: ${state.completedLevels.length}/${LEVELS.length} levels, ${state.gatesOpenedTotal} gates opened, ${state.unlockedAchievements.length}/${ACHIEVEMENTS.length} achievements.`
+          : level.winDesc
+          ? level.winDesc
+          : level.dualLaneEnabled
+          ? `Both vessels reached their target ranges (A: ${Math.round(
+              state.vesselLevel * 100
+            )}%, B: ${Math.round(state.vesselLevelB * 100)}%) and opened both sluice gates.`
+          : `The vessel reached ${Math.round(
+              state.vesselLevel * 100
+            )}% capacity and unlocked the brass sluice gate.`;
       dom.overlayStats.classList.remove("hidden");
       dom.statWater.textContent = level.dualLaneEnabled
         ? `${Math.round(state.vesselLevel * 100)}% / ${Math.round(state.vesselLevelB * 100)}%`
@@ -2961,6 +3076,7 @@
         state.gateRejectedMsg = "";
         state.gateAttemptTimer = 0;
         state.winCelebrationTimer = 0;
+        recordGateOpened();
         AudioEngine.playGateOpen();
       } else {
         state.gateOpen = false;
@@ -2993,6 +3109,7 @@
         state.gateRejectedMsg = "";
         state.gateAttemptTimer = 0;
         openedAny = true;
+        recordGateOpened();
       } else if (zoneA === "match" && !timingOk) {
         state.gateAttemptTimer = 0.75;
         state.gateRejectedMsg = "TIMING";
@@ -3010,6 +3127,7 @@
         state.gateRejectedMsgB = "";
         state.gateAttemptTimerB = 0;
         openedAny = true;
+        recordGateOpened();
       } else if (zoneB === "match" && !timingOk) {
         state.gateAttemptTimerB = 0.75;
         state.gateRejectedMsgB = "TIMING";
@@ -3145,7 +3263,27 @@
       if (e.target === dom.settingsModal) dom.settingsModal.classList.add("hidden");
     });
     dom.settingsMuteBtn.addEventListener("click", toggleMute);
-    dom.resetProgressBtn.addEventListener("click", resetProgress);
+    dom.resetProgressBtn.addEventListener("click", () => {
+      dom.resetConfirmRow.classList.remove("hidden");
+    });
+    dom.confirmResetBtn.addEventListener("click", () => {
+      dom.resetConfirmRow.classList.add("hidden");
+      resetProgress();
+    });
+    dom.cancelResetBtn.addEventListener("click", () => {
+      dom.resetConfirmRow.classList.add("hidden");
+    });
+
+    dom.achievementsBtn.addEventListener("click", () => {
+      renderAchievementsGrid();
+      dom.achievementsModal.classList.remove("hidden");
+    });
+    dom.closeAchievementsBtn.addEventListener("click", () => {
+      dom.achievementsModal.classList.add("hidden");
+    });
+    dom.achievementsModal.addEventListener("click", (e) => {
+      if (e.target === dom.achievementsModal) dom.achievementsModal.classList.add("hidden");
+    });
 
     dom.overlayPrimaryBtn.addEventListener("click", () => {
       if (state.phase === "won" || state.phase === "lost") {
@@ -3276,6 +3414,7 @@
         toggleModal(dom.helpModal, dom.helpBtn, false);
         dom.levelSelectModal.classList.add("hidden");
         dom.settingsModal.classList.add("hidden");
+        dom.achievementsModal.classList.add("hidden");
         return;
       }
 
@@ -3284,6 +3423,7 @@
         !dom.helpModal.classList.contains("hidden") ||
         !dom.levelSelectModal.classList.contains("hidden") ||
         !dom.settingsModal.classList.contains("hidden") ||
+        !dom.achievementsModal.classList.contains("hidden") ||
         !dom.mainMenuOverlay.classList.contains("hidden")
       ) {
         return;
@@ -3391,6 +3531,8 @@
   bindEvents();
   loadLevel(0, false);
   renderLevelSelectGrid();
+  renderAchievementsGrid();
   updateSettingsUI();
+  updateProgressUI();
   requestAnimationFrame(loop);
 })();
