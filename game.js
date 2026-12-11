@@ -855,6 +855,13 @@
       if (Math.random() < state.siphonFlow * 0.5) {
         spawnWaterDroplet(spoutX, spoutY);
       }
+      if (Math.random() < state.siphonFlow * 0.35) {
+        const { width, height } = state.geometry;
+        const vy = level.dualLaneEnabled && lane === "B" ? height * 0.39 : height * 0.33;
+        const vh = height - 42 - vy;
+        const surfY = vy + vh - 4 - (vh - 8) * activeLevel;
+        spawnWaterSplash(spoutX, surfY);
+      }
       if (Math.random() < state.siphonFlow * 0.28 && activeBubbles.length < 24) {
         activeBubbles.push({
           rx: 0.15 + Math.random() * 0.7,
@@ -887,11 +894,32 @@
     state.siphonFlowA = lane === "A" ? state.siphonFlow : 0;
     state.siphonFlowB = level.dualLaneEnabled && lane === "B" ? state.siphonFlow : 0;
 
-    // Smooth water rising and settling animation
+    // Smooth water rising, sloshing, and settling animation (independent per lane)
     state.displayVesselLevel += (state.vesselLevel - state.displayVesselLevel) * Math.min(1, dt * 8);
     state.displayVesselLevelB += (state.vesselLevelB - state.displayVesselLevelB) * Math.min(1, dt * 8);
-    const targetWave = state.siphonFlow !== 0 ? 3.2 : 0.7;
-    state.waterWaveAmp += (targetWave - state.waterWaveAmp) * Math.min(1, dt * 4);
+
+    const targetWaveA = state.siphonFlowA !== 0 ? 3.4 : 0.55;
+    const targetWaveB = state.siphonFlowB !== 0 ? 3.4 : 0.55;
+    state.waterWaveAmp += (targetWaveA - state.waterWaveAmp) * Math.min(1, dt * 4);
+    state.waterWaveAmpB += (targetWaveB - state.waterWaveAmpB) * Math.min(1, dt * 4);
+
+    // Spring-damped lateral slosh driven by gravity X
+    const sloshAccel = (grav.x * 8.5 - state.waterSlosh) * 18 - state.waterSloshVel * 4.2;
+    state.waterSloshVel += sloshAccel * dt;
+    state.waterSlosh += state.waterSloshVel * dt;
+
+    // Update splash particles
+    for (let i = state.splashes.length - 1; i >= 0; i -= 1) {
+      const sp = state.splashes[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx += grav.x * 160 * dt;
+      sp.vy += grav.y * 160 * dt;
+      sp.life -= dt * 2.1;
+      if (sp.life <= 0) {
+        state.splashes.splice(i, 1);
+      }
+    }
 
     // Update vessel rising bubbles
     for (let i = state.bubbles.length - 1; i >= 0; i -= 1) {
@@ -1589,6 +1617,7 @@
       range,
       zone,
       bubbles,
+      waveAmp,
       title,
       isActiveLane,
       showMinMax
@@ -1617,9 +1646,15 @@
     ctx.fillStyle = zone === "match" ? "rgba(79, 209, 152, 0.24)" : "rgba(79, 209, 152, 0.12)";
     ctx.fillRect(vx + 3, rangeTopY, vw - 6, Math.max(4, rangeBotY - rangeTopY));
 
-    // Animated water fill
+    // Animated water fill (strictly clipped inside vessel boundaries)
     const fillH = Math.max(0, (vh - 8) * displayLevel);
     if (fillH > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(vx + 2, vy + 2, vw - 4, vh - 4, 8);
+      ctx.clip();
+
+      const grav = getGravityVector();
       const waterTop = vy + vh - 4 - fillH;
       const grad = ctx.createLinearGradient(0, waterTop, 0, vy + vh);
       if (zone === "match") {
@@ -1634,17 +1669,17 @@
       }
       ctx.fillStyle = grad;
 
-      const grav = getGravityVector();
-      const surfaceTilt = grav.x * 6;
+      const surfaceTilt = state.waterSlosh;
+      const upwardLift = grav.y < -0.5 ? Math.sin(state.time * 5) * 1.8 : 0;
       ctx.beginPath();
-      ctx.moveTo(vx + 4, vy + vh - 4);
-      ctx.lineTo(vx + 4, waterTop - surfaceTilt);
-      for (let x = 4; x <= vw - 4; x += 6) {
+      ctx.moveTo(vx, vy + vh);
+      ctx.lineTo(vx, waterTop - surfaceTilt);
+      for (let x = 0; x <= vw; x += 6) {
         const normX = (x - vw / 2) / (vw / 2);
-        const wave = Math.sin(state.time * 4.5 + x * 0.12) * state.waterWaveAmp;
+        const wave = Math.sin(state.time * 4.5 + x * 0.14) * waveAmp + upwardLift;
         ctx.lineTo(vx + x, waterTop + wave + normX * surfaceTilt);
       }
-      ctx.lineTo(vx + vw - 4, vy + vh - 4);
+      ctx.lineTo(vx + vw, vy + vh);
       ctx.closePath();
       ctx.fill();
 
@@ -1658,6 +1693,7 @@
           ctx.fill();
         }
       }
+      ctx.restore();
     }
 
     // Ticks
@@ -1721,6 +1757,7 @@
         range: getTargetRange(level, "A"),
         zone: getVesselZone(level, "A"),
         bubbles: state.bubbles,
+        waveAmp: state.waterWaveAmp,
         title: "VESSEL",
         isActiveLane: true,
         showMinMax: true
@@ -1742,6 +1779,7 @@
       range: getTargetRange(level, "A"),
       zone: getVesselZone(level, "A"),
       bubbles: state.bubbles,
+      waveAmp: state.waterWaveAmp,
       title: "V-A",
       isActiveLane: state.activeLane === "A",
       showMinMax: true
@@ -1758,6 +1796,7 @@
       range: getTargetRange(level, "B"),
       zone: getVesselZone(level, "B"),
       bubbles: state.bubblesB,
+      waveAmp: state.waterWaveAmpB,
       title: "V-B",
       isActiveLane: state.activeLane === "B",
       showMinMax: false
@@ -1845,6 +1884,12 @@
       ctx.fillStyle = `rgba(126, 232, 245, ${Math.max(0, p.life)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const sp of state.splashes) {
+      ctx.fillStyle = `rgba(210, 250, 255, ${Math.max(0, sp.life)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
