@@ -652,6 +652,43 @@ body {
   gap: 8px;
 }
 
+.dual-vessel-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.lane-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lane-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-right: auto;
+}
+
+.btn-lane {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.btn-lane.active {
+  border-color: var(--water-bright);
+  background: rgba(60, 198, 216, 0.2);
+  color: var(--water-bright);
+}
+
 .btn-crank {
   width: 100%;
   padding: 12px 10px;

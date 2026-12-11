@@ -47,7 +47,7 @@
           <div class="metric-sub" id="flowStatusValue">Flow: Inactive</div>
         </div>
 
-        <div class="metric-card">
+        <div class="metric-card" id="vesselCard">
           <span class="metric-label">Vessel Level</span>
           <div class="vessel-readout">
             <span class="metric-value" id="vesselValue">0%</span>
@@ -57,6 +57,17 @@
             <div class="vessel-target-band" id="vesselTargetBand"></div>
             <div class="vessel-bar-fill" id="vesselBarFill"></div>
             <div class="vessel-target-marker" id="vesselTargetMarker" title="Target Level"></div>
+          </div>
+          <div class="dual-vessel-row hidden" id="vesselBRow">
+            <div class="vessel-readout">
+              <span class="metric-sub" id="vesselBValue">B: 0%</span>
+              <span class="metric-target-num" id="vesselBTargetValue">Target 60%</span>
+            </div>
+            <div class="vessel-bar-track">
+              <div class="vessel-target-band" id="vesselBTargetBand"></div>
+              <div class="vessel-bar-fill" id="vesselBBarFill"></div>
+              <div class="vessel-target-marker" id="vesselBTargetMarker" title="Vessel B Target"></div>
+            </div>
           </div>
           <div class="metric-sub" id="vesselZoneLabel">Below Target</div>
         </div>
@@ -146,11 +157,16 @@
               <small>Space / W / D</small>
             </button>
           </div>
+          <div class="lane-switch-row hidden" id="laneSwitchRow">
+            <span class="lane-label">Siphon Lane:</span>
+            <button type="button" class="btn-lane active" id="laneABtn">Lane A</button>
+            <button type="button" class="btn-lane" id="laneBBtn">Lane B</button>
+          </div>
           <div class="controls-mini">
             <span><kbd>D</kbd> / <kbd>Space</kbd> CW</span>
             <span><kbd>A</kbd> / <kbd>←</kbd> CCW</span>
+            <span><kbd>S</kbd> / <kbd>↓</kbd> Switch Lane</span>
             <span><kbd>G</kbd> Open Gate</span>
-            <span><kbd>R</kbd> Restart</span>
           </div>
         </div>
       </aside>
@@ -195,7 +211,8 @@
             <li><strong>Counterclockwise Control:</strong> Drag the crank counterclockwise, press <em>CCW</em>, or use <kbd>A</kbd> / <kbd>Q</kbd> / <kbd>←</kbd> to brake or reverse spin.</li>
             <li><strong>Ride the Wind:</strong> Watch the Wind / Gust indicator. Tailwinds boost your crank RPM; headwinds or lulls require extra impulses.</li>
             <li><strong>Feed the Siphon:</strong> Once clockwise momentum passes the siphon threshold, water flows from the upper aqueduct into the glass vessel.</li>
-            <li><strong>Open the Gate:</strong> When the water level is inside the glowing green target range, press <kbd>G</kbd> / <kbd>Enter</kbd> or click <em>Open Gate</em>. Triggering too early or too late clamps the gate shut!</li>
+            <li><strong>Switch Siphon Lanes (Level 2+):</strong> Press <kbd>S</kbd> / <kbd>↓</kbd> / <kbd>Tab</kbd> or click <em>Lane A / Lane B</em> (or the diverter valve on canvas) to route water between Vessel A and Vessel B.</li>
+            <li><strong>Open the Gate:</strong> When all active vessels are inside their glowing green target ranges, press <kbd>G</kbd> / <kbd>Enter</kbd> or click <em>Open Gate</em>.</li>
           </ul>
           <div class="shortcut-grid">
             <div><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>D</kbd><span>Rotate CW</span></div>

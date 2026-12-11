@@ -26,6 +26,8 @@
       friction: 0.42,
       impulsePower: 0.5,
       tutorialEnabled: true,
+      dualLaneEnabled: false,
+      targetLevelB: 0.6,
       gravityEnabled: false,
       gravityRotateEvery: 5,
       windLabel: "Gentle Tailwind (+)",
@@ -40,10 +42,11 @@
       name: "Split Siphon Lanes",
       kicker: "Phase 1 · Level 2",
       targetLevel: 0.8,
+      targetLevelB: 0.6,
       targetTolerance: 0.05,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 11,
+      maxActions: 13,
       windBase: 0.2,
       windGustAmp: 0.22,
       windFreq: 0.75,
@@ -52,10 +55,11 @@
       friction: 0.45,
       impulsePower: 0.48,
       tutorialEnabled: false,
+      dualLaneEnabled: true,
       gravityEnabled: false,
       gravityRotateEvery: 5,
       windLabel: "Shifting Breeze",
-      scopeLabel: "Phase 1 Baseline (Split Lanes in Phase 2)",
+      scopeLabel: "Dual Siphon Lanes Active",
       mechanicKey: "split_lanes",
       description:
         "Higher target fill with tighter action economy. Future phases will introduce dual diverter valves between siphon lanes.",
@@ -65,23 +69,25 @@
       id: 3,
       name: "Rotating Gravity",
       kicker: "Phase 1 · Level 3",
-      targetLevel: 0.82,
-      targetTolerance: 0.04,
+      targetLevel: 0.78,
+      targetLevelB: 0.68,
+      targetTolerance: 0.045,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 10,
+      maxActions: 13,
       windBase: 0.1,
       windGustAmp: 0.28,
       windFreq: 0.9,
       siphonThreshold: 0.3,
-      siphonRate: 0.21,
+      siphonRate: 0.22,
       friction: 0.48,
       impulsePower: 0.47,
       tutorialEnabled: false,
+      dualLaneEnabled: true,
       gravityEnabled: true,
       gravityRotateEvery: 5,
       windLabel: "Variable Crosswind",
-      scopeLabel: "Gravity Rotation Active (Every 5 Actions)",
+      scopeLabel: "Dual Lanes + Gravity Rotation",
       mechanicKey: "rotating_gravity",
       description:
         "Demands steady cadence to keep siphon pressure above threshold. Future phases add rotating vessel gravity.",
@@ -91,11 +97,12 @@
       id: 4,
       name: "Gust and Gear Challenge",
       kicker: "Phase 1 · Level 4",
-      targetLevel: 0.85,
-      targetTolerance: 0.04,
+      targetLevel: 0.82,
+      targetLevelB: 0.65,
+      targetTolerance: 0.045,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 10,
+      maxActions: 13,
       windBase: -0.04,
       windGustAmp: 0.42,
       windFreq: 1.15,
@@ -104,10 +111,11 @@
       friction: 0.5,
       impulsePower: 0.49,
       tutorialEnabled: false,
+      dualLaneEnabled: true,
       gravityEnabled: true,
       gravityRotateEvery: 5,
       windLabel: "Strong Head/Tailwind Gusts",
-      scopeLabel: "Gusts + Gravity Rotation Active",
+      scopeLabel: "Dual Lanes + Gusts + Gravity",
       mechanicKey: "gust_gear",
       description:
         "Time your impulses with positive wind gusts instead of fighting headwinds. Future phases add variable gear ratios.",
@@ -117,23 +125,25 @@
       id: 5,
       name: "Grand Kinetic Clepsydra",
       kicker: "Phase 1 · Level 5",
-      targetLevel: 0.9,
-      targetTolerance: 0.035,
+      targetLevel: 0.88,
+      targetLevelB: 0.72,
+      targetTolerance: 0.04,
       minLevel: 0,
       maxLevel: 1,
-      maxActions: 9,
+      maxActions: 12,
       windBase: 0.02,
       windGustAmp: 0.46,
       windFreq: 1.25,
       siphonThreshold: 0.34,
-      siphonRate: 0.21,
+      siphonRate: 0.22,
       friction: 0.52,
       impulsePower: 0.5,
       tutorialEnabled: false,
+      dualLaneEnabled: true,
       gravityEnabled: true,
       gravityRotateEvery: 5,
       windLabel: "Turbulent Gales",
-      scopeLabel: "Full Wind + Gravity Rotation",
+      scopeLabel: "Grand Dual-Lane Kinetic Clepsydra",
       mechanicKey: "grand_clepsydra",
       description:
         "The master sculpture test: reach 90% capacity in just 9 actions amidst surging gales.",
@@ -162,7 +172,16 @@
     vesselTargetBand: document.getElementById("vesselTargetBand"),
     vesselBarFill: document.getElementById("vesselBarFill"),
     vesselTargetMarker: document.getElementById("vesselTargetMarker"),
+    vesselBRow: document.getElementById("vesselBRow"),
+    vesselBValue: document.getElementById("vesselBValue"),
+    vesselBTargetValue: document.getElementById("vesselBTargetValue"),
+    vesselBTargetBand: document.getElementById("vesselBTargetBand"),
+    vesselBBarFill: document.getElementById("vesselBBarFill"),
+    vesselBTargetMarker: document.getElementById("vesselBTargetMarker"),
     vesselZoneLabel: document.getElementById("vesselZoneLabel"),
+    laneSwitchRow: document.getElementById("laneSwitchRow"),
+    laneABtn: document.getElementById("laneABtn"),
+    laneBBtn: document.getElementById("laneBBtn"),
     gravityCard: document.getElementById("gravityCard"),
     gravityArrow: document.getElementById("gravityArrow"),
     gravityValue: document.getElementById("gravityValue"),
@@ -233,8 +252,13 @@
     gravityBannerTimer: 0,
     gravityBannerText: "",
     siphonFlow: 0,
+    siphonFlowA: 0,
+    siphonFlowB: 0,
+    activeLane: "A",
     vesselLevel: 0,
     displayVesselLevel: 0,
+    vesselLevelB: 0,
+    displayVesselLevelB: 0,
     waterWaveAmp: 0.8,
     actionsLeft: 12,
     actionsUsed: 0,
@@ -260,6 +284,7 @@
     tutorialStep: 1,
     particles: [],
     bubbles: [],
+    bubblesB: [],
     windStreaks: [],
     geometry: {
       width: 800,
@@ -354,19 +379,45 @@
     };
   }
 
-  function getTargetRange(level) {
+  function getTargetRange(level, lane = "A") {
     const tol = level.targetTolerance || 0.05;
+    const target = lane === "B" ? (level.targetLevelB ?? 0.6) : level.targetLevel;
     return {
-      min: Math.max(level.minLevel ?? 0, level.targetLevel - tol),
-      max: Math.min(level.maxLevel ?? 1, level.targetLevel + tol)
+      min: Math.max(level.minLevel ?? 0, target - tol),
+      max: Math.min(level.maxLevel ?? 1, target + tol)
     };
   }
 
-  function getVesselZone(level) {
-    const range = getTargetRange(level);
-    if (state.vesselLevel < range.min) return "below";
-    if (state.vesselLevel > range.max) return "above";
+  function getVesselZone(level, lane = "A") {
+    const range = getTargetRange(level, lane);
+    const val = lane === "B" ? state.vesselLevelB : state.vesselLevel;
+    if (val < range.min) return "below";
+    if (val > range.max) return "above";
     return "match";
+  }
+
+  function isReadyToOpenGate(level) {
+    const zoneA = getVesselZone(level, "A");
+    if (!level.dualLaneEnabled) {
+      return zoneA === "match";
+    }
+    const zoneB = getVesselZone(level, "B");
+    return zoneA === "match" && zoneB === "match";
+  }
+
+  function switchLane(targetLane = null) {
+    const level = getCurrentLevel();
+    if (!level.dualLaneEnabled || state.gateOpen) return;
+    const next = targetLane === "A" || targetLane === "B"
+      ? targetLane
+      : state.activeLane === "A"
+      ? "B"
+      : "A";
+    if (next !== state.activeLane) {
+      state.activeLane = next;
+      AudioEngine.tone(next === "A" ? 440 : 370, 0.06, "sine", 0.04);
+      updateHUD();
+    }
   }
 
   // ============================================================================
@@ -405,8 +456,13 @@
     state.gravityBannerTimer = 0;
     state.gravityBannerText = "";
     state.siphonFlow = 0;
+    state.siphonFlowA = 0;
+    state.siphonFlowB = 0;
+    state.activeLane = "A";
     state.vesselLevel = 0;
     state.displayVesselLevel = 0;
+    state.vesselLevelB = 0;
+    state.displayVesselLevelB = 0;
     state.waterWaveAmp = 0.8;
     state.actionsLeft = level.maxActions;
     state.actionsUsed = 0;
@@ -427,6 +483,7 @@
     state.tutorialStep = 1;
     state.particles = [];
     state.bubbles = [];
+    state.bubblesB = [];
 
     renderLevelList();
     updateLevelInfoModal();
@@ -654,43 +711,69 @@
 
     // Siphon flow activates when clockwise momentum meets threshold;
     // wind strength and gravity vector modulate flow efficiency; CCW past threshold drains excess.
+    // In dual-lane levels, only the active lane receives flow (preventing unintended drift in the other).
     const windAssist = Math.max(0.75, Math.min(1.35, 1 + state.windForce * 0.35));
     const gravityAssist = 0.88 + grav.y * 0.12;
+    const lane = level.dualLaneEnabled ? state.activeLane : "A";
+    const activeLevel = lane === "B" ? state.vesselLevelB : state.vesselLevel;
+    const activeBubbles = lane === "B" ? state.bubblesB : state.bubbles;
+    const spoutX = level.dualLaneEnabled
+      ? lane === "B"
+        ? state.geometry.width * 0.77
+        : state.geometry.width * 0.63
+      : state.geometry.width * 0.72;
+    const spoutY = level.dualLaneEnabled && lane === "B"
+      ? state.geometry.height * 0.42
+      : state.geometry.height * 0.36;
+
     if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
       state.siphonFlow = Math.max(0.12, Math.min(1.4, effectiveRatio * windAssist * gravityAssist));
-      state.vesselLevel = Math.min(
+      const nextVal = Math.min(
         level.maxLevel ?? 1,
-        state.vesselLevel + state.siphonFlow * level.siphonRate * dt
+        activeLevel + state.siphonFlow * level.siphonRate * dt
       );
+      if (lane === "B") {
+        state.vesselLevelB = nextVal;
+      } else {
+        state.vesselLevel = nextVal;
+      }
 
       if (Math.random() < state.siphonFlow * 0.5) {
-        const { width, height } = state.geometry;
-        spawnWaterDroplet(width * 0.72, height * 0.36);
+        spawnWaterDroplet(spoutX, spoutY);
       }
-      if (Math.random() < state.siphonFlow * 0.28 && state.bubbles.length < 24) {
-        state.bubbles.push({
+      if (Math.random() < state.siphonFlow * 0.28 && activeBubbles.length < 24) {
+        activeBubbles.push({
           rx: 0.15 + Math.random() * 0.7,
           ry: 0.92,
           r: 1.5 + Math.random() * 2.5,
           speed: 0.25 + Math.random() * 0.35
         });
       }
-    } else if (state.crankVelocity <= -level.siphonThreshold && !state.gateOpen && state.vesselLevel > 0) {
+    } else if (state.crankVelocity <= -level.siphonThreshold && !state.gateOpen && activeLevel > 0) {
       const reverseRatio =
         (Math.abs(state.crankVelocity) - level.siphonThreshold) / (1.15 - level.siphonThreshold);
       state.siphonFlow = -Math.max(0.1, Math.min(0.85, reverseRatio));
-      state.vesselLevel = Math.max(
+      const nextVal = Math.max(
         level.minLevel ?? 0,
-        state.vesselLevel + state.siphonFlow * (level.siphonRate * 0.65) * dt
+        activeLevel + state.siphonFlow * (level.siphonRate * 0.65) * dt
       );
+      if (lane === "B") {
+        state.vesselLevelB = nextVal;
+      } else {
+        state.vesselLevel = nextVal;
+      }
     } else {
       state.siphonFlow = 0;
     }
 
+    state.siphonFlowA = lane === "A" ? state.siphonFlow : 0;
+    state.siphonFlowB = level.dualLaneEnabled && lane === "B" ? state.siphonFlow : 0;
+
     // Smooth water rising and settling animation
     state.displayVesselLevel += (state.vesselLevel - state.displayVesselLevel) * Math.min(1, dt * 8);
+    state.displayVesselLevelB += (state.vesselLevelB - state.displayVesselLevelB) * Math.min(1, dt * 8);
     const targetWave = state.siphonFlow !== 0 ? 3.2 : 0.7;
     state.waterWaveAmp += (targetWave - state.waterWaveAmp) * Math.min(1, dt * 4);
 
@@ -700,6 +783,13 @@
       b.ry -= b.speed * dt;
       if (b.ry < 1 - state.displayVesselLevel + 0.04) {
         state.bubbles.splice(i, 1);
+      }
+    }
+    for (let i = state.bubblesB.length - 1; i >= 0; i -= 1) {
+      const b = state.bubblesB[i];
+      b.ry -= b.speed * dt;
+      if (b.ry < 1 - state.displayVesselLevelB + 0.04) {
+        state.bubblesB.splice(i, 1);
       }
     }
 
@@ -744,13 +834,12 @@
       const targetClosedProgress = state.gateAttemptTimer > 0.45 ? 0.18 : 0;
       state.gateProgress += (targetClosedProgress - state.gateProgress) * Math.min(1, dt * 10);
 
-      const zone = getVesselZone(level);
       if (
         state.actionsLeft <= 0 &&
         Math.abs(state.crankVelocity) < level.siphonThreshold &&
-        zone !== "match"
+        !isReadyToOpenGate(level)
       ) {
-        // Out of actions and insufficient momentum to reach target range
+        // Out of actions and insufficient momentum to reach target range(s)
         state.phase = "lost";
         updateOverlayUI();
       }
@@ -1018,42 +1107,122 @@
     ctx.restore();
   }
 
-  function drawSiphonPipe(w, h) {
-    const startX = w * 0.34;
-    const startY = h * 0.22;
-    const midX = state.geometry.crankX;
-    const midY = state.geometry.crankY - state.geometry.crankRadius - 26;
-    const endX = w * 0.72;
-    const endY = h * 0.34;
-
+  function drawPipeSegment(x1, y1, cx1, cy1, cx2, cy2, x2, y2, flow, isActiveLane) {
     ctx.save();
-    // Outer brass/glass pipe
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(212, 169, 98, 0.45)";
-    ctx.lineWidth = 14;
+    ctx.strokeStyle = isActiveLane
+      ? "rgba(240, 203, 133, 0.75)"
+      : "rgba(212, 169, 98, 0.28)";
+    ctx.lineWidth = 13;
     ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    ctx.bezierCurveTo(midX - 40, startY - 35, midX, midY - 25, midX + 35, midY);
-    ctx.bezierCurveTo(midX + 95, midY + 15, endX - 35, endY - 50, endX, endY);
+    ctx.moveTo(x1, y1);
+    ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x2, y2);
     ctx.stroke();
 
-    // Inner glass channel
-    ctx.strokeStyle = "rgba(14, 28, 34, 0.9)";
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = "rgba(14, 28, 34, 0.92)";
+    ctx.lineWidth = 7.5;
     ctx.stroke();
 
-    // Flowing water stream when active (forward CW or reverse CCW)
-    if (state.siphonFlow !== 0) {
-      const flowSpeed = Math.abs(state.siphonFlow);
-      const flowDir = state.siphonFlow > 0 ? 1 : -1;
-      ctx.strokeStyle = state.siphonFlow > 0 ? "#5be0f2" : "#e9916b";
-      ctx.lineWidth = Math.min(7, 3.5 + flowSpeed * 2.6);
-      ctx.setLineDash([14, 10]);
+    if (flow !== 0) {
+      const flowSpeed = Math.abs(flow);
+      const flowDir = flow > 0 ? 1 : -1;
+      ctx.strokeStyle = flow > 0 ? "#5be0f2" : "#e9916b";
+      ctx.lineWidth = Math.min(6.5, 3.2 + flowSpeed * 2.4);
+      ctx.setLineDash([13, 9]);
       ctx.lineDashOffset = -flowDir * state.time * (95 + flowSpeed * 115);
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    ctx.restore();
+  }
+
+  function drawSiphonPipe(w, h) {
+    const level = getCurrentLevel();
+    const startX = w * 0.34;
+    const startY = h * 0.22;
+    const valveX = state.geometry.crankX + 26;
+    const valveY = state.geometry.crankY - state.geometry.crankRadius - 26;
+
+    // Main feed pipe from reservoir to diverter valve
+    drawPipeSegment(
+      startX,
+      startY,
+      state.geometry.crankX - 40,
+      startY - 35,
+      state.geometry.crankX - 5,
+      valveY - 20,
+      valveX,
+      valveY,
+      state.siphonFlow,
+      true
+    );
+
+    if (!level.dualLaneEnabled) {
+      drawPipeSegment(
+        valveX,
+        valveY,
+        valveX + 60,
+        valveY + 10,
+        w * 0.72 - 35,
+        h * 0.34 - 50,
+        w * 0.72,
+        h * 0.34,
+        state.siphonFlowA,
+        true
+      );
+      return;
+    }
+
+    // Dual-lane split: Lane A -> Vessel A, Lane B -> Vessel B
+    const endAX = w * 0.625;
+    const endAY = h * 0.34;
+    const endBX = w * 0.765;
+    const endBY = h * 0.4;
+
+    drawPipeSegment(
+      valveX,
+      valveY,
+      valveX + 36,
+      valveY - 12,
+      endAX - 24,
+      endAY - 36,
+      endAX,
+      endAY,
+      state.siphonFlowA,
+      state.activeLane === "A"
+    );
+
+    drawPipeSegment(
+      valveX,
+      valveY,
+      valveX + 54,
+      valveY + 28,
+      endBX - 36,
+      endBY - 42,
+      endBX,
+      endBY,
+      state.siphonFlowB,
+      state.activeLane === "B"
+    );
+
+    // Interactive brass diverter valve
+    ctx.save();
+    ctx.fillStyle = "#1a2d35";
+    ctx.strokeStyle = "#f0cb85";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(valveX, valveY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#5be0f2";
+    ctx.font = "700 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.activeLane, valveX, valveY + 3.5);
+    ctx.fillStyle = "#f0cb85";
+    ctx.font = "600 10px Inter, sans-serif";
+    ctx.fillText(`LANE ${state.activeLane} [S]`, valveX, valveY - 18);
     ctx.restore();
   }
 
@@ -1177,38 +1346,48 @@
     ctx.restore();
   }
 
-  function drawReceivingVessel(w, h) {
-    const level = getCurrentLevel();
-    const range = getTargetRange(level);
-    const zone = getVesselZone(level);
-    const vx = w * 0.67;
-    const vy = h * 0.33;
-    const vw = Math.min(118, w * 0.15);
-    const vh = h - 42 - vy;
+  function drawSingleVessel(opts) {
+    const {
+      vx,
+      vy,
+      vw,
+      vh,
+      actualLevel,
+      displayLevel,
+      targetLevel,
+      range,
+      zone,
+      bubbles,
+      title,
+      isActiveLane,
+      showMinMax
+    } = opts;
 
     ctx.save();
     // Vessel glass body
     ctx.fillStyle = "rgba(15, 30, 36, 0.78)";
     ctx.strokeStyle =
       zone === "match"
-        ? "rgba(79, 209, 152, 0.85)"
+        ? "rgba(79, 209, 152, 0.9)"
         : zone === "above"
-        ? "rgba(233, 107, 107, 0.78)"
-        : "rgba(154, 198, 206, 0.55)";
-    ctx.lineWidth = zone === "match" ? 3 : 2.5;
+        ? "rgba(233, 107, 107, 0.85)"
+        : isActiveLane
+        ? "rgba(126, 232, 245, 0.75)"
+        : "rgba(154, 198, 206, 0.4)";
+    ctx.lineWidth = zone === "match" || isActiveLane ? 2.8 : 2;
     ctx.beginPath();
     ctx.roundRect(vx, vy, vw, vh, 10);
     ctx.fill();
     ctx.stroke();
 
-    // Target range shaded zone on vessel
+    // Target range shaded zone
     const rangeTopY = vy + vh - (vh - 8) * range.max - 4;
     const rangeBotY = vy + vh - (vh - 8) * range.min - 4;
-    ctx.fillStyle = zone === "match" ? "rgba(79, 209, 152, 0.22)" : "rgba(79, 209, 152, 0.12)";
+    ctx.fillStyle = zone === "match" ? "rgba(79, 209, 152, 0.24)" : "rgba(79, 209, 152, 0.12)";
     ctx.fillRect(vx + 3, rangeTopY, vw - 6, Math.max(4, rangeBotY - rangeTopY));
 
-    // Water fill (animated rising & settling)
-    const fillH = Math.max(0, (vh - 8) * state.displayVesselLevel);
+    // Animated water fill
+    const fillH = Math.max(0, (vh - 8) * displayLevel);
     if (fillH > 0) {
       const waterTop = vy + vh - 4 - fillH;
       const grad = ctx.createLinearGradient(0, waterTop, 0, vy + vh);
@@ -1225,7 +1404,7 @@
       ctx.fillStyle = grad;
 
       const grav = getGravityVector();
-      const surfaceTilt = grav.x * 7;
+      const surfaceTilt = grav.x * 6;
       ctx.beginPath();
       ctx.moveTo(vx + 4, vy + vh - 4);
       ctx.lineTo(vx + 4, waterTop - surfaceTilt);
@@ -1238,9 +1417,8 @@
       ctx.closePath();
       ctx.fill();
 
-      // Rising bubbles inside vessel
       ctx.fillStyle = "rgba(235, 252, 255, 0.55)";
-      for (const b of state.bubbles) {
+      for (const b of bubbles) {
         const bx = vx + 6 + b.rx * (vw - 12);
         const by = vy + 4 + b.ry * (vh - 8);
         if (by > waterTop + 4) {
@@ -1251,44 +1429,108 @@
       }
     }
 
-    // Graduated ticks + MIN / MAX labels
+    // Ticks
     ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
     ctx.lineWidth = 1;
     for (let i = 1; i <= 4; i += 1) {
       const ty = vy + vh - (vh * i) / 5;
       ctx.beginPath();
       ctx.moveTo(vx + 4, ty);
-      ctx.lineTo(vx + 16, ty);
+      ctx.lineTo(vx + 14, ty);
       ctx.stroke();
     }
-    ctx.fillStyle = "rgba(152, 176, 182, 0.85)";
-    ctx.font = "600 9px Inter, sans-serif";
-    ctx.fillText("MAX 100%", vx + 6, vy + 14);
-    ctx.fillText("MIN 0%", vx + 6, vy + vh - 8);
+    if (showMinMax) {
+      ctx.fillStyle = "rgba(152, 176, 182, 0.85)";
+      ctx.font = "600 9px Inter, sans-serif";
+      ctx.fillText("MAX", vx + 6, vy + 13);
+      ctx.fillText("MIN", vx + 6, vy + vh - 7);
+    }
 
-    // Target center line & range brackets
-    const targetY = vy + vh - (vh - 8) * level.targetLevel - 4;
+    // Target line
+    const targetY = vy + vh - (vh - 8) * targetLevel - 4;
     ctx.strokeStyle = zone === "match" || state.gateOpen ? "#4fd198" : "#f0cb85";
     ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
+    ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.moveTo(vx - 8, targetY);
-    ctx.lineTo(vx + vw + 8, targetY);
+    ctx.moveTo(vx - 6, targetY);
+    ctx.lineTo(vx + vw + 6, targetY);
     ctx.stroke();
     ctx.setLineDash([]);
 
     ctx.fillStyle = zone === "match" || state.gateOpen ? "#4fd198" : "#f0cb85";
-    ctx.font = "700 11px Inter, sans-serif";
-    ctx.fillText(
-      `TARGET ${Math.round(range.min * 100)}–${Math.round(range.max * 100)}%`,
-      vx,
-      rangeTopY - 6
-    );
+    ctx.font = "700 10px Inter, sans-serif";
+    ctx.fillText(`${Math.round(range.min * 100)}–${Math.round(range.max * 100)}%`, vx, rangeTopY - 5);
 
-    ctx.fillStyle = "#98b0b6";
-    ctx.font = "600 11px Inter, sans-serif";
-    ctx.fillText(`VESSEL (${Math.round(state.vesselLevel * 100)}%)`, vx, vy - 10);
+    ctx.fillStyle = zone === "match" ? "#4fd198" : zone === "above" ? "#e96b6b" : "#98b0b6";
+    ctx.font = "700 10px Inter, sans-serif";
+    ctx.fillText(`${title} ${Math.round(actualLevel * 100)}%`, vx, vy - 10);
+
+    // Status indicator below/inside vessel
+    const needLabel =
+      zone === "match" ? "READY ✓" : zone === "above" ? "OVER (CCW)" : "NEEDS WATER";
+    ctx.fillStyle =
+      zone === "match" ? "#4fd198" : zone === "above" ? "#e96b6b" : "#7ee8f5";
+    ctx.font = "700 9px Inter, sans-serif";
+    ctx.fillText(needLabel, vx + 6, vy + vh + 14);
     ctx.restore();
+  }
+
+  function drawReceivingVessel(w, h) {
+    const level = getCurrentLevel();
+    if (!level.dualLaneEnabled) {
+      const vy = h * 0.33;
+      drawSingleVessel({
+        vx: w * 0.67,
+        vy,
+        vw: Math.min(118, w * 0.15),
+        vh: h - 42 - vy,
+        actualLevel: state.vesselLevel,
+        displayLevel: state.displayVesselLevel,
+        targetLevel: level.targetLevel,
+        range: getTargetRange(level, "A"),
+        zone: getVesselZone(level, "A"),
+        bubbles: state.bubbles,
+        title: "VESSEL",
+        isActiveLane: true,
+        showMinMax: true
+      });
+      return;
+    }
+
+    const vw = Math.min(82, w * 0.105);
+    const vyA = h * 0.33;
+    const vyB = h * 0.39;
+    drawSingleVessel({
+      vx: w * 0.585,
+      vy: vyA,
+      vw,
+      vh: h - 42 - vyA,
+      actualLevel: state.vesselLevel,
+      displayLevel: state.displayVesselLevel,
+      targetLevel: level.targetLevel,
+      range: getTargetRange(level, "A"),
+      zone: getVesselZone(level, "A"),
+      bubbles: state.bubbles,
+      title: "V-A",
+      isActiveLane: state.activeLane === "A",
+      showMinMax: true
+    });
+
+    drawSingleVessel({
+      vx: w * 0.725,
+      vy: vyB,
+      vw,
+      vh: h - 42 - vyB,
+      actualLevel: state.vesselLevelB,
+      displayLevel: state.displayVesselLevelB,
+      targetLevel: level.targetLevelB ?? 0.6,
+      range: getTargetRange(level, "B"),
+      zone: getVesselZone(level, "B"),
+      bubbles: state.bubblesB,
+      title: "V-B",
+      isActiveLane: state.activeLane === "B",
+      showMinMax: false
+    });
   }
 
   function drawSluiceGate(w, h) {
@@ -1349,8 +1591,6 @@
   // ============================================================================
   function updateHUD() {
     const level = getCurrentLevel();
-    const range = getTargetRange(level);
-    const zone = getVesselZone(level);
     const windKt = (state.windForce * 18).toFixed(1);
     const windPct = Math.max(0, Math.min(100, (state.windForce + 0.6) / 1.2 * 100));
 
@@ -1405,27 +1645,68 @@
         ? "Siphon: Draining"
         : "Siphon: Low Momentum";
 
-    // Vessel Level & Target Range HUD
+    // Vessel Level & Target Range HUD (Single or Dual-Lane)
+    const rangeA = getTargetRange(level, "A");
+    const zoneA = getVesselZone(level, "A");
     const vesselPct = Math.round(state.vesselLevel * 100);
-    dom.vesselValue.textContent = `${vesselPct}%`;
-    dom.vesselTargetValue.textContent = `Target ${Math.round(range.min * 100)}–${Math.round(
-      range.max * 100
+    dom.vesselValue.textContent = level.dualLaneEnabled ? `A: ${vesselPct}%` : `${vesselPct}%`;
+    dom.vesselTargetValue.textContent = `Target ${Math.round(rangeA.min * 100)}–${Math.round(
+      rangeA.max * 100
     )}%`;
     dom.vesselBarFill.style.width = `${vesselPct}%`;
-    dom.vesselBarFill.classList.toggle("match", zone === "match");
-    dom.vesselBarFill.classList.toggle("above", zone === "above");
-    dom.vesselTargetBand.style.left = `${Math.round(range.min * 100)}%`;
-    dom.vesselTargetBand.style.width = `${Math.max(2, Math.round((range.max - range.min) * 100))}%`;
+    dom.vesselBarFill.classList.toggle("match", zoneA === "match");
+    dom.vesselBarFill.classList.toggle("above", zoneA === "above");
+    dom.vesselTargetBand.style.left = `${Math.round(rangeA.min * 100)}%`;
+    dom.vesselTargetBand.style.width = `${Math.max(2, Math.round((rangeA.max - rangeA.min) * 100))}%`;
     dom.vesselTargetMarker.style.left = `${Math.round(level.targetLevel * 100)}%`;
 
-    dom.vesselZoneLabel.textContent =
-      zone === "match"
-        ? "In Target Range — Ready!"
-        : zone === "above"
-        ? "Above Target (Use CCW)"
-        : "Below Target";
-    dom.vesselZoneLabel.classList.toggle("zone-match", zone === "match");
-    dom.vesselZoneLabel.classList.toggle("zone-above", zone === "above");
+    dom.vesselBRow.classList.toggle("hidden", !level.dualLaneEnabled);
+    dom.laneSwitchRow.classList.toggle("hidden", !level.dualLaneEnabled);
+
+    const readyGate = isReadyToOpenGate(level);
+    let anyAbove = zoneA === "above";
+    if (level.dualLaneEnabled) {
+      const rangeB = getTargetRange(level, "B");
+      const zoneB = getVesselZone(level, "B");
+      const pctB = Math.round(state.vesselLevelB * 100);
+      dom.vesselBValue.textContent = `B: ${pctB}%`;
+      dom.vesselBTargetValue.textContent = `Target ${Math.round(rangeB.min * 100)}–${Math.round(
+        rangeB.max * 100
+      )}%`;
+      dom.vesselBBarFill.style.width = `${pctB}%`;
+      dom.vesselBBarFill.classList.toggle("match", zoneB === "match");
+      dom.vesselBBarFill.classList.toggle("above", zoneB === "above");
+      dom.vesselBTargetBand.style.left = `${Math.round(rangeB.min * 100)}%`;
+      dom.vesselBTargetBand.style.width = `${Math.max(
+        2,
+        Math.round((rangeB.max - rangeB.min) * 100)
+      )}%`;
+      dom.vesselBTargetMarker.style.left = `${Math.round((level.targetLevelB ?? 0.6) * 100)}%`;
+
+      dom.laneABtn.classList.toggle("active", state.activeLane === "A");
+      dom.laneBBtn.classList.toggle("active", state.activeLane === "B");
+      anyAbove = anyAbove || zoneB === "above";
+
+      if (readyGate) {
+        dom.vesselZoneLabel.textContent = "Both Ready — Open Gate!";
+      } else if (zoneA !== "match" && zoneB !== "match") {
+        dom.vesselZoneLabel.textContent = `Active: Lane ${state.activeLane} · Both Need Adjust`;
+      } else {
+        const needLane = zoneA !== "match" ? "A" : "B";
+        dom.vesselZoneLabel.textContent = `Lane ${needLane} Needs ${
+          (needLane === "A" ? zoneA : zoneB) === "above" ? "CCW Drain" : "Water"
+        }`;
+      }
+    } else {
+      dom.vesselZoneLabel.textContent =
+        zoneA === "match"
+          ? "In Target Range — Ready!"
+          : zoneA === "above"
+          ? "Above Target (Use CCW)"
+          : "Below Target";
+    }
+    dom.vesselZoneLabel.classList.toggle("zone-match", readyGate);
+    dom.vesselZoneLabel.classList.toggle("zone-above", !readyGate && anyAbove);
 
     // Gate Status & Inline Trigger
     const dirKey = GRAVITY_DIRECTIONS[state.gravityIndex];
@@ -1446,7 +1727,7 @@
       : "LOCKED";
     dom.gateStatusBadge.classList.toggle("open", state.gateOpen);
     dom.gateStatusBadge.classList.toggle("rejected", Boolean(state.gateRejectedMsg));
-    dom.openGateBtn.classList.toggle("ready", zone === "match" && !state.gateOpen);
+    dom.openGateBtn.classList.toggle("ready", readyGate && !state.gateOpen);
     dom.openGateBtn.disabled = state.gateOpen;
     dom.openGateBtn.textContent = state.gateOpen ? "Gate Open" : "Open Gate (G)";
 
@@ -1585,8 +1866,7 @@
       return;
     }
     const level = getCurrentLevel();
-    const zone = getVesselZone(level);
-    if (zone === "match") {
+    if (isReadyToOpenGate(level)) {
       state.gateOpen = true;
       state.gateRejectedMsg = "";
       state.gateAttemptTimer = 0;
@@ -1595,10 +1875,29 @@
     } else {
       state.gateOpen = false;
       state.gateAttemptTimer = 0.75;
-      state.gateRejectedMsg = zone === "below" ? "TOO LOW" : "TOO HIGH";
+      const zoneA = getVesselZone(level, "A");
+      if (!level.dualLaneEnabled) {
+        state.gateRejectedMsg = zoneA === "below" ? "TOO LOW" : "TOO HIGH";
+      } else if (zoneA !== "match") {
+        state.gateRejectedMsg = zoneA === "below" ? "V-A LOW" : "V-A HIGH";
+      } else {
+        const zoneB = getVesselZone(level, "B");
+        state.gateRejectedMsg = zoneB === "below" ? "V-B LOW" : "V-B HIGH";
+      }
       AudioEngine.playGateReject();
     }
     updateHUD();
+  }
+
+  function isPointOnValve(clientX, clientY) {
+    const level = getCurrentLevel();
+    if (!level.dualLaneEnabled) return false;
+    const rect = dom.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const vx = state.geometry.crankX + 26;
+    const vy = state.geometry.crankY - state.geometry.crankRadius - 26;
+    return Math.hypot(x - vx, y - vy) <= 22;
   }
 
   function isPointOnCrank(clientX, clientY) {
@@ -1634,6 +1933,8 @@
     dom.restartBtn.addEventListener("click", restartLevel);
     dom.muteBtn.addEventListener("click", toggleMute);
     dom.openGateBtn.addEventListener("click", attemptOpenGate);
+    dom.laneABtn.addEventListener("click", () => switchLane("A"));
+    dom.laneBBtn.addEventListener("click", () => switchLane("B"));
 
     dom.overlayPrimaryBtn.addEventListener("click", () => {
       if (state.phase === "won" || state.phase === "lost") {
@@ -1700,7 +2001,9 @@
     });
 
     dom.canvas.addEventListener("pointerdown", (e) => {
-      if (isPointOnCrank(e.clientX, e.clientY)) {
+      if (isPointOnValve(e.clientX, e.clientY)) {
+        switchLane();
+      } else if (isPointOnCrank(e.clientX, e.clientY)) {
         state.isDraggingCrank = true;
         state.dragLastAngle = getPointerAngleFromCrank(e.clientX, e.clientY);
         state.dragAccumAngle = 0;
@@ -1780,6 +2083,11 @@
         if (!e.repeat) {
           dom.pumpCcwBtn.classList.add("pressed");
           triggerCrankImpulse(-1);
+        }
+      } else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown" || e.key === "Tab") {
+        if (getCurrentLevel().dualLaneEnabled && state.phase === "playing") {
+          e.preventDefault();
+          switchLane();
         }
       } else if (e.key === "g" || e.key === "G" || e.key === "Enter") {
         if (state.phase === "playing") {
