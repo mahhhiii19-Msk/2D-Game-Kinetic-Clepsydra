@@ -220,6 +220,7 @@
     openGateBtn: document.getElementById("openGateBtn"),
     startBtn: document.getElementById("startBtn"),
     restartBtn: document.getElementById("restartBtn"),
+    menuBtn: document.getElementById("menuBtn"),
     muteBtn: document.getElementById("muteBtn"),
     levelInfoBtn: document.getElementById("levelInfoBtn"),
     helpBtn: document.getElementById("helpBtn"),
@@ -241,6 +242,22 @@
     statRpm: document.getElementById("statRpm"),
     overlayPrimaryBtn: document.getElementById("overlayPrimaryBtn"),
     overlayNextBtn: document.getElementById("overlayNextBtn"),
+    overlayMenuBtn: document.getElementById("overlayMenuBtn"),
+    mainMenuOverlay: document.getElementById("mainMenuOverlay"),
+    menuPlayBtn: document.getElementById("menuPlayBtn"),
+    menuLevelsBtn: document.getElementById("menuLevelsBtn"),
+    menuHowToBtn: document.getElementById("menuHowToBtn"),
+    menuSettingsBtn: document.getElementById("menuSettingsBtn"),
+    levelSelectModal: document.getElementById("levelSelectModal"),
+    levelSelectGrid: document.getElementById("levelSelectGrid"),
+    closeLevelSelectBtn: document.getElementById("closeLevelSelectBtn"),
+    levelSelectBackBtn: document.getElementById("levelSelectBackBtn"),
+    settingsModal: document.getElementById("settingsModal"),
+    closeSettingsBtn: document.getElementById("closeSettingsBtn"),
+    settingsMuteBtn: document.getElementById("settingsMuteBtn"),
+    progressSummaryText: document.getElementById("progressSummaryText"),
+    resetProgressBtn: document.getElementById("resetProgressBtn"),
+    settingsBackBtn: document.getElementById("settingsBackBtn"),
     infoModal: document.getElementById("infoModal"),
     infoModalKicker: document.getElementById("infoModalKicker"),
     infoModalTitle: document.getElementById("infoModalTitle"),
@@ -318,6 +335,8 @@
     gateFeedbackText: "",
     waterSoundTimer: 0,
     gearSoundTimer: 0,
+    unlockedUpTo: 1,
+    completedLevels: [],
     crankHovered: false,
     crankPulseFlash: 0,
     crankPulseDir: 1,
@@ -433,11 +452,71 @@
     }
   };
 
+  const PROGRESS_STORAGE_KEY = "kinetic_clepsydra_progress_v1";
+
+  function loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.unlockedUpTo === "number") {
+        state.unlockedUpTo = Math.max(1, Math.min(LEVELS.length, parsed.unlockedUpTo));
+      }
+      if (Array.isArray(parsed.completedLevels)) {
+        state.completedLevels = parsed.completedLevels.filter(
+          (id) => typeof id === "number" && id >= 1 && id <= LEVELS.length
+        );
+      }
+    } catch (_) {
+      // Ignore storage access errors
+    }
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(
+        PROGRESS_STORAGE_KEY,
+        JSON.stringify({
+          unlockedUpTo: state.unlockedUpTo,
+          completedLevels: state.completedLevels
+        })
+      );
+    } catch (_) {
+      // Ignore storage access errors
+    }
+  }
+
+  function unlockNextLevel(completedId) {
+    if (!state.completedLevels.includes(completedId)) {
+      state.completedLevels.push(completedId);
+    }
+    if (completedId >= state.unlockedUpTo && completedId < LEVELS.length) {
+      state.unlockedUpTo = completedId + 1;
+    }
+    saveProgress();
+    renderLevelList();
+    renderLevelSelectGrid();
+    updateSettingsUI();
+  }
+
+  function resetProgress() {
+    state.unlockedUpTo = 1;
+    state.completedLevels = [];
+    saveProgress();
+    loadLevel(0, false);
+    renderLevelSelectGrid();
+    updateSettingsUI();
+  }
+
   function toggleMute() {
     state.muted = !state.muted;
-    dom.muteBtn.textContent = state.muted ? "Muted" : "Sound: On";
+    const label = state.muted ? "Muted" : "Sound: On";
+    dom.muteBtn.textContent = label;
     dom.muteBtn.classList.toggle("muted", state.muted);
     dom.muteBtn.setAttribute("aria-pressed", String(state.muted));
+    if (dom.settingsMuteBtn) {
+      dom.settingsMuteBtn.textContent = label;
+    }
   }
 
   const GRAVITY_DIRECTIONS = ["down", "left", "up", "right"];
@@ -1203,6 +1282,7 @@
       ) {
         state.winOverlayShown = true;
         state.phase = "won";
+        unlockNextLevel(level.id);
         if (state.levelIndex === LEVELS.length - 1) {
           AudioEngine.playFinalVictory();
         } else {
@@ -2660,14 +2740,31 @@
   function renderLevelList() {
     dom.levelList.innerHTML = "";
     LEVELS.forEach((lvl, idx) => {
+      const unlocked = lvl.id <= state.unlockedUpTo;
+      const completed = state.completedLevels.includes(lvl.id);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `level-item${idx === state.levelIndex ? " active" : ""}`;
+      btn.className = `level-item${idx === state.levelIndex ? " active" : ""}${
+        !unlocked ? " locked" : ""
+      }`;
+      btn.disabled = !unlocked;
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", String(idx === state.levelIndex));
 
-      const badgeText = lvl.tutorialEnabled ? "Tutorial" : "Config";
-      const badgeClass = lvl.tutorialEnabled ? "level-pill" : "level-pill foundation";
+      const badgeText = !unlocked
+        ? "Locked"
+        : completed
+        ? "Done ✓"
+        : lvl.tutorialEnabled
+        ? "Tutorial"
+        : "Unlocked";
+      const badgeClass = !unlocked
+        ? "level-pill locked"
+        : completed
+        ? "level-pill done"
+        : lvl.tutorialEnabled
+        ? "level-pill"
+        : "level-pill foundation";
 
       btn.innerHTML = `
         <div class="level-item-top">
@@ -2678,11 +2775,80 @@
       `;
 
       btn.addEventListener("click", () => {
+        if (!unlocked) return;
         loadLevel(idx, false);
       });
 
       dom.levelList.appendChild(btn);
     });
+  }
+
+  function renderLevelSelectGrid() {
+    dom.levelSelectGrid.innerHTML = "";
+    LEVELS.forEach((lvl, idx) => {
+      const unlocked = lvl.id <= state.unlockedUpTo;
+      const completed = state.completedLevels.includes(lvl.id);
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `level-select-card${!unlocked ? " locked" : ""}${
+        completed ? " completed" : ""
+      }`;
+      card.disabled = !unlocked;
+
+      const statusBadge = !unlocked
+        ? '<span class="level-pill locked">🔒 Locked</span>'
+        : completed
+        ? '<span class="level-pill done">Done ✓</span>'
+        : '<span class="level-pill">Unlocked</span>';
+
+      const targetText = lvl.dualLaneEnabled
+        ? `Targets: ${Math.round(lvl.targetLevel * 100)}% &amp; ${Math.round((lvl.targetLevelB ?? 0.6) * 100)}%`
+        : `Target: ${Math.round(lvl.targetLevel * 100)}%`;
+
+      card.innerHTML = `
+        <div class="level-select-head">
+          <span>Level ${lvl.id}: ${lvl.name}</span>
+          ${statusBadge}
+        </div>
+        <p class="level-select-desc">${lvl.description}</p>
+        <div class="level-select-meta">${
+          unlocked ? `${targetText} · ${lvl.maxActions} Actions` : `Complete Level ${lvl.id - 1} to unlock`
+        }</div>
+      `;
+
+      card.addEventListener("click", () => {
+        if (!unlocked) return;
+        dom.levelSelectModal.classList.add("hidden");
+        dom.mainMenuOverlay.classList.add("hidden");
+        loadLevel(idx, true);
+      });
+
+      dom.levelSelectGrid.appendChild(card);
+    });
+  }
+
+  function updateSettingsUI() {
+    if (dom.progressSummaryText) {
+      dom.progressSummaryText.textContent = `${state.unlockedUpTo} of ${LEVELS.length} levels unlocked (${state.completedLevels.length} completed).`;
+    }
+    if (dom.settingsMuteBtn) {
+      dom.settingsMuteBtn.textContent = state.muted ? "Muted" : "Sound: On";
+    }
+  }
+
+  function openMainMenu() {
+    if (state.phase === "playing") {
+      state.phase = "paused";
+      updateOverlayUI();
+      updateHUD();
+    }
+    dom.levelSelectModal.classList.add("hidden");
+    dom.settingsModal.classList.add("hidden");
+    dom.mainMenuOverlay.classList.remove("hidden");
+  }
+
+  function closeMainMenu() {
+    dom.mainMenuOverlay.classList.add("hidden");
   }
 
   function updateTutorialUI() {
@@ -2932,11 +3098,54 @@
 
     dom.startBtn.addEventListener("click", startGame);
     dom.restartBtn.addEventListener("click", restartLevel);
+    dom.menuBtn.addEventListener("click", openMainMenu);
+    dom.overlayMenuBtn.addEventListener("click", openMainMenu);
     dom.muteBtn.addEventListener("click", toggleMute);
     dom.openGateBtn.addEventListener("click", () => attemptOpenGate(null));
     dom.laneABtn.addEventListener("click", () => switchLane("A"));
     dom.laneBBtn.addEventListener("click", () => switchLane("B"));
     dom.gearStepBtn.addEventListener("click", stepNextMisalignedGear);
+
+    // Main Menu, Level Select & Settings navigation
+    dom.menuPlayBtn.addEventListener("click", () => {
+      closeMainMenu();
+      const targetIdx = Math.max(0, Math.min(LEVELS.length - 1, state.unlockedUpTo - 1));
+      loadLevel(targetIdx, true);
+    });
+    dom.menuLevelsBtn.addEventListener("click", () => {
+      renderLevelSelectGrid();
+      dom.levelSelectModal.classList.remove("hidden");
+    });
+    dom.closeLevelSelectBtn.addEventListener("click", () => {
+      dom.levelSelectModal.classList.add("hidden");
+    });
+    dom.levelSelectBackBtn.addEventListener("click", () => {
+      dom.levelSelectModal.classList.add("hidden");
+      openMainMenu();
+    });
+    dom.levelSelectModal.addEventListener("click", (e) => {
+      if (e.target === dom.levelSelectModal) dom.levelSelectModal.classList.add("hidden");
+    });
+
+    dom.menuHowToBtn.addEventListener("click", () => {
+      dom.helpModal.classList.remove("hidden");
+    });
+    dom.menuSettingsBtn.addEventListener("click", () => {
+      updateSettingsUI();
+      dom.settingsModal.classList.remove("hidden");
+    });
+    dom.closeSettingsBtn.addEventListener("click", () => {
+      dom.settingsModal.classList.add("hidden");
+    });
+    dom.settingsBackBtn.addEventListener("click", () => {
+      dom.settingsModal.classList.add("hidden");
+      openMainMenu();
+    });
+    dom.settingsModal.addEventListener("click", (e) => {
+      if (e.target === dom.settingsModal) dom.settingsModal.classList.add("hidden");
+    });
+    dom.settingsMuteBtn.addEventListener("click", toggleMute);
+    dom.resetProgressBtn.addEventListener("click", resetProgress);
 
     dom.overlayPrimaryBtn.addEventListener("click", () => {
       if (state.phase === "won" || state.phase === "lost") {
@@ -3065,10 +3274,18 @@
       if (e.key === "Escape") {
         toggleModal(dom.infoModal, dom.levelInfoBtn, false);
         toggleModal(dom.helpModal, dom.helpBtn, false);
+        dom.levelSelectModal.classList.add("hidden");
+        dom.settingsModal.classList.add("hidden");
         return;
       }
 
-      if (!dom.infoModal.classList.contains("hidden") || !dom.helpModal.classList.contains("hidden")) {
+      if (
+        !dom.infoModal.classList.contains("hidden") ||
+        !dom.helpModal.classList.contains("hidden") ||
+        !dom.levelSelectModal.classList.contains("hidden") ||
+        !dom.settingsModal.classList.contains("hidden") ||
+        !dom.mainMenuOverlay.classList.contains("hidden")
+      ) {
         return;
       }
 
@@ -3122,7 +3339,10 @@
           startGame();
         }
       } else if (e.key >= "1" && e.key <= "5") {
-        loadLevel(Number(e.key) - 1, false);
+        const targetLvl = Number(e.key);
+        if (targetLvl <= state.unlockedUpTo) {
+          loadLevel(targetLvl - 1, false);
+        }
       }
     });
 
@@ -3165,9 +3385,12 @@
   }
 
   // Bootstrap
+  loadProgress();
   initWindStreaks();
   resizeCanvas();
   bindEvents();
   loadLevel(0, false);
+  renderLevelSelectGrid();
+  updateSettingsUI();
   requestAnimationFrame(loop);
 })();
