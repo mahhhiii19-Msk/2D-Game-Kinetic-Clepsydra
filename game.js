@@ -5,6 +5,13 @@
 (() => {
   "use strict";
 
+  // Safe roundRect polyfill for older Canvas 2D implementations
+  if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) {
+      this.rect(x, y, w, h);
+    };
+  }
+
   // ============================================================================
   // 1. LEVEL CONFIGURATIONS (Ready for Phase 2 & 3 extensions)
   // ============================================================================
@@ -2085,8 +2092,8 @@
     for (const g of state.gears) {
       g.r = cr * g.radiusScale;
       const meshDist = cr + g.r + 3 + (1 - g.engageProgress) * 15;
-      g.x = cx + Math.cos(g.angleRad) * meshDist + grav.x * 1.8;
-      g.y = cy + Math.sin(g.angleRad) * meshDist + grav.y * 1.8;
+      g.x = cx + Math.cos(g.angleRad) * meshDist + grav.x * 2;
+      g.y = cy + Math.sin(g.angleRad) * meshDist + grav.y * 2;
 
       const aligned = g.notch === 0;
       if (g.engageProgress > 0.72 && Math.abs(state.crankVelocity) > 0.15) {

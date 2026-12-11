@@ -1210,6 +1210,16 @@ kbd {
   color: var(--text-main);
 }
 
+@media (max-height: 780px) {
+  .side-panel {
+    overflow-y: auto;
+  }
+
+  .panel-section:first-child {
+    flex: 0 0 auto;
+  }
+}
+
 /* Responsive */
 @media (max-width: 1080px) {
   .top-bar {
