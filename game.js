@@ -1,0 +1,1145 @@
+/**
+ * Kinetic Clepsydra — Phase 1: Project Foundation
+ * Modular 2D HTML5 Canvas engine for a wind-powered momentum crank & water siphon game.
+ */
+(() => {
+  "use strict";
+
+  // ============================================================================
+  // 1. LEVEL CONFIGURATIONS (Ready for Phase 2 & 3 extensions)
+  // ============================================================================
+  const LEVELS = [
+    {
+      id: 1,
+      name: "Clepsydra Basics",
+      kicker: "Phase 1 · Level 1",
+      targetLevel: 0.75,
+      maxActions: 12,
+      windBase: 0.28,
+      windGustAmp: 0.14,
+      windFreq: 0.55,
+      siphonThreshold: 0.24,
+      siphonRate: 0.24,
+      friction: 0.42,
+      impulsePower: 0.5,
+      tutorialEnabled: true,
+      windLabel: "Gentle Tailwind (+)",
+      scopeLabel: "Core Crank & Siphon (Playable)",
+      mechanicKey: "basics",
+      description:
+        "Spin the wind-assisted momentum crank to drive the siphon and fill the glass vessel to the target line before your actions run out.",
+      note: "Tutorial active: learn how crank impulses, wind assistance, and siphon flow work together."
+    },
+    {
+      id: 2,
+      name: "Split Siphon Lanes",
+      kicker: "Phase 1 · Level 2",
+      targetLevel: 0.8,
+      maxActions: 11,
+      windBase: 0.2,
+      windGustAmp: 0.22,
+      windFreq: 0.75,
+      siphonThreshold: 0.28,
+      siphonRate: 0.22,
+      friction: 0.45,
+      impulsePower: 0.48,
+      tutorialEnabled: false,
+      windLabel: "Shifting Breeze",
+      scopeLabel: "Phase 1 Baseline (Split Lanes in Phase 2)",
+      mechanicKey: "split_lanes",
+      description:
+        "Higher target fill with tighter action economy. Future phases will introduce dual diverter valves between siphon lanes.",
+      note: "Playable with Phase 1 core mechanics; dual-lane valve routing is slated for Phase 2."
+    },
+    {
+      id: 3,
+      name: "Rotating Gravity",
+      kicker: "Phase 1 · Level 3",
+      targetLevel: 0.82,
+      maxActions: 10,
+      windBase: 0.1,
+      windGustAmp: 0.28,
+      windFreq: 0.9,
+      siphonThreshold: 0.3,
+      siphonRate: 0.21,
+      friction: 0.48,
+      impulsePower: 0.47,
+      tutorialEnabled: false,
+      windLabel: "Variable Crosswind",
+      scopeLabel: "Phase 1 Baseline (Gravity Tilt in Phase 2)",
+      mechanicKey: "rotating_gravity",
+      description:
+        "Demands steady cadence to keep siphon pressure above threshold. Future phases add rotating vessel gravity.",
+      note: "Playable with Phase 1 core mechanics; rotating gravity vectors are slated for Phase 2."
+    },
+    {
+      id: 4,
+      name: "Gust and Gear Challenge",
+      kicker: "Phase 1 · Level 4",
+      targetLevel: 0.85,
+      maxActions: 10,
+      windBase: -0.04,
+      windGustAmp: 0.42,
+      windFreq: 1.15,
+      siphonThreshold: 0.32,
+      siphonRate: 0.22,
+      friction: 0.5,
+      impulsePower: 0.49,
+      tutorialEnabled: false,
+      windLabel: "Strong Head/Tailwind Gusts",
+      scopeLabel: "Phase 1 Baseline (Gear Ratios in Phase 3)",
+      mechanicKey: "gust_gear",
+      description:
+        "Time your impulses with positive wind gusts instead of fighting headwinds. Future phases add variable gear ratios.",
+      note: "Playable with Phase 1 core mechanics; gear-ratio shifting is slated for Phase 3."
+    },
+    {
+      id: 5,
+      name: "Grand Kinetic Clepsydra",
+      kicker: "Phase 1 · Level 5",
+      targetLevel: 0.9,
+      maxActions: 9,
+      windBase: 0.02,
+      windGustAmp: 0.46,
+      windFreq: 1.25,
+      siphonThreshold: 0.34,
+      siphonRate: 0.21,
+      friction: 0.52,
+      impulsePower: 0.5,
+      tutorialEnabled: false,
+      windLabel: "Turbulent Gales",
+      scopeLabel: "Phase 1 Baseline (Full Clockwork in Phase 3)",
+      mechanicKey: "grand_clepsydra",
+      description:
+        "The master sculpture test: reach 90% capacity in just 9 actions amidst surging gales.",
+      note: "Playable with Phase 1 core mechanics; multi-stage clockwork locks are slated for Phase 3."
+    }
+  ];
+
+  // ============================================================================
+  // 2. DOM REFERENCES
+  // ============================================================================
+  const dom = {
+    canvas: document.getElementById("gameCanvas"),
+    windArrow: document.getElementById("windArrow"),
+    windValue: document.getElementById("windValue"),
+    windBarFill: document.getElementById("windBarFill"),
+    actionsValue: document.getElementById("actionsValue"),
+    crankRpmValue: document.getElementById("crankRpmValue"),
+    vesselValue: document.getElementById("vesselValue"),
+    vesselBarFill: document.getElementById("vesselBarFill"),
+    vesselTargetMarker: document.getElementById("vesselTargetMarker"),
+    gateStatusBadge: document.getElementById("gateStatusBadge"),
+    startBtn: document.getElementById("startBtn"),
+    restartBtn: document.getElementById("restartBtn"),
+    levelInfoBtn: document.getElementById("levelInfoBtn"),
+    helpBtn: document.getElementById("helpBtn"),
+    pumpBtn: document.getElementById("pumpBtn"),
+    crankStateLabel: document.getElementById("crankStateLabel"),
+    levelList: document.getElementById("levelList"),
+    tutorialBanner: document.getElementById("tutorialBanner"),
+    tutorialStepPill: document.getElementById("tutorialStepPill"),
+    tutorialText: document.getElementById("tutorialText"),
+    tutorialDismissBtn: document.getElementById("tutorialDismissBtn"),
+    stageOverlay: document.getElementById("stageOverlay"),
+    overlayKicker: document.getElementById("overlayKicker"),
+    overlayTitle: document.getElementById("overlayTitle"),
+    overlayDesc: document.getElementById("overlayDesc"),
+    overlayStats: document.getElementById("overlayStats"),
+    statWater: document.getElementById("statWater"),
+    statActions: document.getElementById("statActions"),
+    statRpm: document.getElementById("statRpm"),
+    overlayPrimaryBtn: document.getElementById("overlayPrimaryBtn"),
+    overlayNextBtn: document.getElementById("overlayNextBtn"),
+    infoModal: document.getElementById("infoModal"),
+    infoModalKicker: document.getElementById("infoModalKicker"),
+    infoModalTitle: document.getElementById("infoModalTitle"),
+    infoModalDesc: document.getElementById("infoModalDesc"),
+    specTarget: document.getElementById("specTarget"),
+    specActions: document.getElementById("specActions"),
+    specWind: document.getElementById("specWind"),
+    specScope: document.getElementById("specScope"),
+    infoModalNote: document.getElementById("infoModalNote"),
+    closeInfoModalBtn: document.getElementById("closeInfoModalBtn"),
+    helpModal: document.getElementById("helpModal"),
+    closeHelpModalBtn: document.getElementById("closeHelpModalBtn")
+  };
+
+  const ctx = dom.canvas.getContext("2d");
+
+  // ============================================================================
+  // 3. GAME STATE
+  // ============================================================================
+  const state = {
+    levelIndex: 0,
+    phase: "ready", // "ready" | "playing" | "paused" | "won" | "lost"
+    time: 0,
+    crankAngle: 0,
+    crankVelocity: 0,
+    peakRpm: 0,
+    windForce: 0,
+    siphonFlow: 0,
+    vesselLevel: 0,
+    actionsLeft: 12,
+    actionsUsed: 0,
+    gateOpen: false,
+    gateProgress: 0,
+    winCelebrationTimer: 0,
+    winOverlayShown: false,
+    crankHovered: false,
+    crankPulseFlash: 0,
+    lastImpulseAt: -10,
+    holdActive: false,
+    holdTimer: 0,
+    tutorialDismissed: false,
+    tutorialStep: 1,
+    particles: [],
+    windStreaks: [],
+    geometry: {
+      width: 800,
+      height: 500,
+      crankX: 400,
+      crankY: 270,
+      crankRadius: 82
+    }
+  };
+
+  function getCurrentLevel() {
+    return LEVELS[state.levelIndex];
+  }
+
+  // ============================================================================
+  // 4. INITIALIZATION & LEVEL MANAGEMENT
+  // ============================================================================
+  function initWindStreaks() {
+    state.windStreaks = Array.from({ length: 22 }, () => ({
+      x: Math.random(),
+      y: 0.08 + Math.random() * 0.84,
+      len: 26 + Math.random() * 44,
+      speed: 0.14 + Math.random() * 0.24,
+      alpha: 0.08 + Math.random() * 0.16
+    }));
+  }
+
+  function loadLevel(index, autoStart = false) {
+    state.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+    const level = getCurrentLevel();
+
+    state.phase = autoStart ? "playing" : "ready";
+    state.time = 0;
+    state.crankAngle = 0;
+    state.crankVelocity = 0;
+    state.peakRpm = 0;
+    state.windForce = level.windBase;
+    state.siphonFlow = 0;
+    state.vesselLevel = 0;
+    state.actionsLeft = level.maxActions;
+    state.actionsUsed = 0;
+    state.gateOpen = false;
+    state.gateProgress = 0;
+    state.winCelebrationTimer = 0;
+    state.winOverlayShown = false;
+    state.crankPulseFlash = 0;
+    state.holdActive = false;
+    state.holdTimer = 0;
+    state.tutorialDismissed = false;
+    state.tutorialStep = 1;
+    state.particles = [];
+
+    renderLevelList();
+    updateLevelInfoModal();
+    updateTutorialUI();
+    updateOverlayUI();
+    updateHUD();
+  }
+
+  function startGame() {
+    if (state.phase === "ready") {
+      state.phase = "playing";
+      updateOverlayUI();
+      updateTutorialUI();
+      updateHUD();
+    } else if (state.phase === "paused") {
+      state.phase = "playing";
+      updateOverlayUI();
+      updateHUD();
+    } else if (state.phase === "playing") {
+      state.phase = "paused";
+      updateOverlayUI();
+      updateHUD();
+    } else if (state.phase === "won" || state.phase === "lost") {
+      loadLevel(state.levelIndex, true);
+    }
+  }
+
+  function restartLevel() {
+    loadLevel(state.levelIndex, true);
+  }
+
+  // ============================================================================
+  // 5. CRANK IMPULSE & PHYSICS SIMULATION
+  // ============================================================================
+  function triggerCrankImpulse() {
+    if (state.phase === "ready") {
+      startGame();
+    }
+    if (state.phase !== "playing" || state.gateOpen) {
+      return;
+    }
+    if (state.actionsLeft <= 0) {
+      return;
+    }
+    // Prevent accidental double-triggers within 130ms
+    if (state.time - state.lastImpulseAt < 0.13) {
+      return;
+    }
+
+    const level = getCurrentLevel();
+    state.lastImpulseAt = state.time;
+    state.actionsLeft -= 1;
+    state.actionsUsed += 1;
+    state.crankVelocity = Math.min(1.65, state.crankVelocity + level.impulsePower);
+    state.crankPulseFlash = 1;
+
+    const rpm = Math.round(state.crankVelocity * 120);
+    if (rpm > state.peakRpm) {
+      state.peakRpm = rpm;
+    }
+
+    if (level.tutorialEnabled && state.tutorialStep === 1) {
+      state.tutorialStep = 2;
+      updateTutorialUI();
+    }
+
+    updateHUD();
+  }
+
+  function spawnWaterDroplet(x, y) {
+    if (state.particles.length > 60) {
+      return;
+    }
+    state.particles.push({
+      x: x + (Math.random() - 0.5) * 8,
+      y,
+      vx: (Math.random() - 0.5) * 18,
+      vy: 45 + Math.random() * 55,
+      radius: 2.2 + Math.random() * 2.2,
+      life: 1
+    });
+  }
+
+  function updateSimulation(dt) {
+    const level = getCurrentLevel();
+
+    // Animate background wind even on ready/won screens for living sculpture feel
+    state.time += dt;
+    const gustWave =
+      Math.sin(state.time * level.windFreq) * 0.65 +
+      Math.sin(state.time * level.windFreq * 2.3 + 1.1) * 0.35;
+    state.windForce = level.windBase + gustWave * level.windGustAmp;
+
+    for (const streak of state.windStreaks) {
+      streak.x += (streak.speed + state.windForce * 0.25) * dt;
+      if (streak.x > 1.15) streak.x = -0.15;
+      if (streak.x < -0.15) streak.x = 1.15;
+    }
+
+    if (state.phase !== "playing") {
+      return;
+    }
+
+    // Hold-to-pump cadence
+    if (state.holdActive && state.actionsLeft > 0 && !state.gateOpen) {
+      state.holdTimer += dt;
+      if (state.holdTimer >= 0.42) {
+        state.holdTimer = 0;
+        triggerCrankImpulse();
+      }
+    }
+
+    // Wind assists or resists crank velocity
+    const windTorque = state.windForce * 0.26;
+    state.crankVelocity += windTorque * dt;
+
+    // Rotational friction
+    state.crankVelocity -= state.crankVelocity * level.friction * dt;
+    state.crankVelocity = Math.max(0, Math.min(1.7, state.crankVelocity));
+
+    // Integrate crank angle
+    state.crankAngle += state.crankVelocity * Math.PI * 2.2 * dt;
+    state.crankPulseFlash = Math.max(0, state.crankPulseFlash - dt * 3.2);
+
+    const currentRpm = Math.round(state.crankVelocity * 120);
+    if (currentRpm > state.peakRpm) {
+      state.peakRpm = currentRpm;
+    }
+
+    // Siphon flow activates above threshold
+    if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
+      const effectiveRatio =
+        (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
+      state.siphonFlow = Math.max(0.12, Math.min(1.25, effectiveRatio));
+      state.vesselLevel = Math.min(
+        1,
+        state.vesselLevel + state.siphonFlow * level.siphonRate * dt
+      );
+
+      if (Math.random() < state.siphonFlow * 0.45) {
+        const { width, height } = state.geometry;
+        spawnWaterDroplet(width * 0.72, height * 0.36);
+      }
+    } else {
+      state.siphonFlow = 0;
+    }
+
+    // Update water droplets
+    for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 180 * dt;
+      p.life -= dt * 1.4;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+      }
+    }
+
+    // Tutorial progression
+    if (level.tutorialEnabled && state.tutorialStep === 2 && state.vesselLevel >= 0.2) {
+      state.tutorialStep = 3;
+      updateTutorialUI();
+    }
+
+    // Check gate opening (win)
+    if (!state.gateOpen && state.vesselLevel >= level.targetLevel) {
+      state.gateOpen = true;
+      state.winCelebrationTimer = 0;
+      updateHUD();
+    }
+
+    if (state.gateOpen) {
+      state.gateProgress = Math.min(1, state.gateProgress + dt * 1.35);
+      state.winCelebrationTimer += dt;
+      if (!state.winOverlayShown && state.winCelebrationTimer >= 0.95) {
+        state.winOverlayShown = true;
+        state.phase = "won";
+        updateOverlayUI();
+      }
+    } else if (
+      state.actionsLeft <= 0 &&
+      state.crankVelocity < level.siphonThreshold &&
+      state.vesselLevel < level.targetLevel
+    ) {
+      // Out of actions and insufficient momentum to continue siphoning
+      state.phase = "lost";
+      updateOverlayUI();
+    }
+
+    updateHUD();
+  }
+
+  // ============================================================================
+  // 6. CANVAS RENDERING (Kinetic Sculpture, Crank, Siphon, Vessel, Gate)
+  // ============================================================================
+  function resizeCanvas() {
+    const rect = dom.canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dom.canvas.width = Math.max(320, Math.floor(rect.width * dpr));
+    dom.canvas.height = Math.max(260, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    state.geometry.width = rect.width;
+    state.geometry.height = rect.height;
+    state.geometry.crankX = rect.width * 0.44;
+    state.geometry.crankY = rect.height * 0.56;
+    state.geometry.crankRadius = Math.max(54, Math.min(88, Math.min(rect.width, rect.height) * 0.17));
+  }
+
+  function render() {
+    const { width: w, height: h } = state.geometry;
+    ctx.clearRect(0, 0, w, h);
+
+    drawBackdropGrid(w, h);
+    drawWindStreams(w, h);
+    drawWindTurbine(w, h);
+    drawAqueductReservoir(w, h);
+    drawSiphonPipe(w, h);
+    drawMomentumCrank();
+    drawReceivingVessel(w, h);
+    drawSluiceGate(w, h);
+    drawParticles();
+  }
+
+  function drawBackdropGrid(w, h) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(154, 198, 206, 0.05)";
+    ctx.lineWidth = 1;
+    const step = 44;
+    for (let x = step; x < w; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = step; y < h; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Base plinth
+    ctx.fillStyle = "rgba(12, 22, 27, 0.88)";
+    ctx.fillRect(0, h - 42, w, 42);
+    ctx.strokeStyle = "rgba(212, 169, 98, 0.25)";
+    ctx.beginPath();
+    ctx.moveTo(0, h - 42);
+    ctx.lineTo(w, h - 42);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawWindStreams(w, h) {
+    ctx.save();
+    const dir = state.windForce >= 0 ? 1 : -1;
+    for (const s of state.windStreaks) {
+      const sx = s.x * w;
+      const sy = s.y * h;
+      ctx.strokeStyle =
+        dir > 0
+          ? `rgba(126, 232, 245, ${s.alpha})`
+          : `rgba(233, 145, 107, ${s.alpha})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + s.len * dir, sy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawWindTurbine(w, h) {
+    const tx = w * 0.14;
+    const ty = h * 0.48;
+    const mastBottom = h - 42;
+    const bladeLen = Math.min(72, h * 0.16);
+
+    ctx.save();
+    // Support mast
+    ctx.strokeStyle = "#8a6d42";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx, mastBottom);
+    ctx.stroke();
+
+    // Wind-driven sails
+    const sailAngle = state.time * (0.9 + state.windForce * 2.5);
+    ctx.translate(tx, ty);
+    ctx.rotate(sailAngle);
+    for (let i = 0; i < 4; i += 1) {
+      ctx.rotate(Math.PI / 2);
+      ctx.strokeStyle = "#d4a962";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(bladeLen, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(232, 224, 206, 0.16)";
+      ctx.strokeStyle = "rgba(240, 203, 133, 0.5)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(bladeLen, -14);
+      ctx.lineTo(bladeLen - 6, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#f0cb85";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAqueductReservoir(w, h) {
+    const rx = w * 0.16;
+    const ry = h * 0.14;
+    const rw = w * 0.18;
+    const rh = 62;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 35, 42, 0.85)";
+    ctx.strokeStyle = "rgba(212, 169, 98, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Reservoir water
+    ctx.fillStyle = "rgba(60, 198, 216, 0.55)";
+    ctx.fillRect(rx + 4, ry + 18, rw - 8, rh - 22);
+
+    ctx.fillStyle = "#98b0b6";
+    ctx.font = "600 11px Inter, sans-serif";
+    ctx.fillText("UPPER RESERVOIR", rx + 8, ry - 8);
+    ctx.restore();
+  }
+
+  function drawSiphonPipe(w, h) {
+    const startX = w * 0.34;
+    const startY = h * 0.22;
+    const midX = state.geometry.crankX;
+    const midY = state.geometry.crankY - state.geometry.crankRadius - 26;
+    const endX = w * 0.72;
+    const endY = h * 0.34;
+
+    ctx.save();
+    // Outer brass/glass pipe
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(212, 169, 98, 0.45)";
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.bezierCurveTo(midX - 40, startY - 35, midX, midY - 25, midX + 35, midY);
+    ctx.bezierCurveTo(midX + 95, midY + 15, endX - 35, endY - 50, endX, endY);
+    ctx.stroke();
+
+    // Inner glass channel
+    ctx.strokeStyle = "rgba(14, 28, 34, 0.9)";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    // Flowing water stream when active
+    if (state.siphonFlow > 0) {
+      ctx.strokeStyle = "#5be0f2";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -state.time * (95 + state.siphonFlow * 110);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  function drawMomentumCrank() {
+    const { crankX: cx, crankY: cy, crankRadius: r } = state.geometry;
+    const level = getCurrentLevel();
+
+    ctx.save();
+    // Linkage frame stand
+    ctx.strokeStyle = "rgba(200, 116, 75, 0.55)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 42, state.geometry.height - 42);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + 42, state.geometry.height - 42);
+    ctx.stroke();
+
+    // Threshold halo ring
+    const isPumping = state.crankVelocity >= level.siphonThreshold;
+    ctx.strokeStyle = isPumping
+      ? "rgba(79, 209, 152, 0.45)"
+      : state.crankHovered
+      ? "rgba(240, 203, 133, 0.5)"
+      : "rgba(212, 169, 98, 0.2)";
+    ctx.lineWidth = isPumping ? 4 : 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Impulse flash ring
+    if (state.crankPulseFlash > 0) {
+      ctx.strokeStyle = `rgba(126, 232, 245, ${state.crankPulseFlash * 0.7})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 14 + (1 - state.crankPulseFlash) * 22, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Rotating gear & spokes
+    ctx.translate(cx, cy);
+    ctx.rotate(state.crankAngle);
+
+    // Gear teeth
+    const teeth = 16;
+    ctx.fillStyle = "#b58545";
+    for (let i = 0; i < teeth; i += 1) {
+      const a = (i / teeth) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillRect(r - 4, -5, 10, 10);
+      ctx.restore();
+    }
+
+    // Outer brass rim
+    ctx.fillStyle = "#1a2d35";
+    ctx.strokeStyle = "#f0cb85";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Spokes
+    ctx.strokeStyle = "#d4a962";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (r - 4), Math.sin(a) * (r - 4));
+      ctx.stroke();
+    }
+
+    // Crank handle pin
+    ctx.fillStyle = "#5be0f2";
+    ctx.strokeStyle = "#0e1a20";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(r * 0.68, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Center hub
+    ctx.fillStyle = "#f0cb85";
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Label below crank
+    ctx.save();
+    ctx.fillStyle = isPumping ? "#4fd198" : "#98b0b6";
+    ctx.font = "600 11px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      isPumping ? "SIPHON ACTIVE" : "CLICK CRANK / SPACE TO PUMP",
+      cx,
+      cy + r + 32
+    );
+    ctx.restore();
+  }
+
+  function drawReceivingVessel(w, h) {
+    const level = getCurrentLevel();
+    const vx = w * 0.67;
+    const vy = h * 0.33;
+    const vw = Math.min(118, w * 0.15);
+    const vh = h - 42 - vy;
+
+    ctx.save();
+    // Vessel glass body
+    ctx.fillStyle = "rgba(15, 30, 36, 0.78)";
+    ctx.strokeStyle = "rgba(154, 198, 206, 0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(vx, vy, vw, vh, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Water fill
+    const fillH = Math.max(0, (vh - 8) * state.vesselLevel);
+    if (fillH > 0) {
+      const waterTop = vy + vh - 4 - fillH;
+      const grad = ctx.createLinearGradient(0, waterTop, 0, vy + vh);
+      grad.addColorStop(0, "rgba(126, 232, 245, 0.85)");
+      grad.addColorStop(1, "rgba(29, 141, 163, 0.92)");
+      ctx.fillStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(vx + 4, vy + vh - 4);
+      ctx.lineTo(vx + 4, waterTop);
+      for (let x = 4; x <= vw - 4; x += 6) {
+        const wave = Math.sin(state.time * 4.5 + x * 0.12) * 2.2;
+        ctx.lineTo(vx + x, waterTop + wave);
+      }
+      ctx.lineTo(vx + vw - 4, vy + vh - 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Graduated ticks
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 4; i += 1) {
+      const ty = vy + vh - (vh * i) / 5;
+      ctx.beginPath();
+      ctx.moveTo(vx + 4, ty);
+      ctx.lineTo(vx + 16, ty);
+      ctx.stroke();
+    }
+
+    // Target level line
+    const targetY = vy + vh - (vh - 8) * level.targetLevel - 4;
+    ctx.strokeStyle = state.gateOpen ? "#4fd198" : "#f0cb85";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(vx - 8, targetY);
+    ctx.lineTo(vx + vw + 8, targetY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = state.gateOpen ? "#4fd198" : "#f0cb85";
+    ctx.font = "700 11px Inter, sans-serif";
+    ctx.fillText(`TARGET ${Math.round(level.targetLevel * 100)}%`, vx, targetY - 6);
+
+    ctx.fillStyle = "#98b0b6";
+    ctx.font = "600 11px Inter, sans-serif";
+    ctx.fillText("CLEPSYDRA VESSEL", vx, vy - 10);
+    ctx.restore();
+  }
+
+  function drawSluiceGate(w, h) {
+    const gx = w * 0.85;
+    const groundY = h - 42;
+    const gateH = 96;
+    const gateW = 24;
+    const slideOffset = state.gateProgress * 64;
+
+    ctx.save();
+    // Gate frame
+    ctx.fillStyle = "#22363e";
+    ctx.strokeStyle = "#d4a962";
+    ctx.lineWidth = 2;
+    ctx.fillRect(gx - 6, groundY - gateH - 12, gateW + 12, gateH + 12);
+    ctx.strokeRect(gx - 6, groundY - gateH - 12, gateW + 12, gateH + 12);
+
+    // Sliding brass gate plate
+    ctx.fillStyle = state.gateOpen ? "#4fd198" : "#c8744b";
+    ctx.fillRect(gx, groundY - gateH - slideOffset, gateW, gateH);
+
+    // Outflow stream when open
+    if (state.gateProgress > 0.15) {
+      ctx.fillStyle = "rgba(91, 224, 242, 0.75)";
+      ctx.fillRect(gx + 4, groundY - 26 * state.gateProgress, w - gx, 26 * state.gateProgress);
+    }
+
+    ctx.fillStyle = state.gateOpen ? "#4fd198" : "#f0cb85";
+    ctx.font = "700 11px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      state.gateOpen ? "GATE OPEN" : "GATE LOCKED",
+      gx + gateW / 2,
+      groundY - gateH - 20
+    );
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    ctx.save();
+    for (const p of state.particles) {
+      ctx.fillStyle = `rgba(126, 232, 245, ${Math.max(0, p.life)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // 7. HUD, LEVEL LIST & OVERLAY UPDATES
+  // ============================================================================
+  function updateHUD() {
+    const level = getCurrentLevel();
+    const windKt = (state.windForce * 18).toFixed(1);
+    const windPct = Math.max(0, Math.min(100, (state.windForce + 0.6) / 1.2 * 100));
+
+    dom.windValue.textContent = `${state.windForce >= 0 ? "+" : ""}${windKt} kt`;
+    dom.windArrow.style.transform = state.windForce >= 0 ? "rotate(0deg)" : "rotate(180deg)";
+    dom.windArrow.style.color = state.windForce >= 0 ? "#7ee8f5" : "#e9916b";
+    dom.windBarFill.style.width = `${windPct}%`;
+
+    dom.actionsValue.textContent = `${state.actionsLeft} / ${level.maxActions}`;
+    const rpm = Math.round(state.crankVelocity * 120);
+    dom.crankRpmValue.textContent = `${rpm} RPM`;
+
+    const vesselPct = Math.round(state.vesselLevel * 100);
+    dom.vesselValue.textContent = `${vesselPct}%`;
+    dom.vesselBarFill.style.width = `${vesselPct}%`;
+    dom.vesselTargetMarker.style.left = `${Math.round(level.targetLevel * 100)}%`;
+
+    dom.gateStatusBadge.textContent = state.gateOpen ? "OPEN" : "LOCKED";
+    dom.gateStatusBadge.classList.toggle("open", state.gateOpen);
+
+    dom.crankStateLabel.textContent =
+      state.siphonFlow > 0 ? "Siphoning" : rpm > 0 ? "Coasting" : "Idle";
+
+    if (state.phase === "playing") {
+      dom.startBtn.textContent = "Pause";
+    } else if (state.phase === "paused") {
+      dom.startBtn.textContent = "Resume";
+    } else {
+      dom.startBtn.textContent = "Start";
+    }
+  }
+
+  function renderLevelList() {
+    dom.levelList.innerHTML = "";
+    LEVELS.forEach((lvl, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `level-item${idx === state.levelIndex ? " active" : ""}`;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(idx === state.levelIndex));
+
+      const badgeText = lvl.tutorialEnabled ? "Tutorial" : "Config";
+      const badgeClass = lvl.tutorialEnabled ? "level-pill" : "level-pill foundation";
+
+      btn.innerHTML = `
+        <div class="level-item-top">
+          <span>L${lvl.id}: ${lvl.name}</span>
+          <span class="${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="level-item-sub">Target ${Math.round(lvl.targetLevel * 100)}% · ${lvl.maxActions} Actions</div>
+      `;
+
+      btn.addEventListener("click", () => {
+        loadLevel(idx, false);
+      });
+
+      dom.levelList.appendChild(btn);
+    });
+  }
+
+  function updateTutorialUI() {
+    const level = getCurrentLevel();
+    const shouldShow =
+      level.tutorialEnabled &&
+      !state.tutorialDismissed &&
+      state.phase === "playing" &&
+      !state.gateOpen;
+
+    dom.tutorialBanner.classList.toggle("hidden", !shouldShow);
+    if (!shouldShow) return;
+
+    const steps = {
+      1: "Click the central crank (or press Space) to build rotational momentum.",
+      2: "Keep crank RPM above the green ring so the siphon pumps water into the vessel.",
+      3: "Reach the glowing target line before your Actions Left reach zero!"
+    };
+    dom.tutorialStepPill.textContent = `Step ${state.tutorialStep}/3`;
+    dom.tutorialText.textContent = steps[state.tutorialStep] || steps[3];
+  }
+
+  function updateOverlayUI() {
+    const level = getCurrentLevel();
+    const show = state.phase !== "playing";
+    dom.stageOverlay.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    dom.overlayStats.classList.add("hidden");
+    dom.overlayNextBtn.classList.add("hidden");
+
+    if (state.phase === "ready") {
+      dom.overlayKicker.textContent = level.kicker;
+      dom.overlayTitle.textContent = level.name;
+      dom.overlayDesc.textContent = level.description;
+      dom.overlayPrimaryBtn.textContent = "Begin Simulation";
+    } else if (state.phase === "paused") {
+      dom.overlayKicker.textContent = "Simulation Paused";
+      dom.overlayTitle.textContent = level.name;
+      dom.overlayDesc.textContent = "Resume when you are ready to continue pumping the momentum crank.";
+      dom.overlayPrimaryBtn.textContent = "Resume";
+    } else if (state.phase === "won") {
+      dom.overlayKicker.textContent = "Sluice Gate Opened";
+      dom.overlayTitle.textContent = "Level Complete!";
+      dom.overlayDesc.textContent = `The vessel reached ${Math.round(
+        state.vesselLevel * 100
+      )}% capacity and unlocked the brass sluice gate.`;
+      dom.overlayStats.classList.remove("hidden");
+      dom.statWater.textContent = `${Math.round(state.vesselLevel * 100)}%`;
+      dom.statActions.textContent = `${state.actionsUsed} / ${level.maxActions}`;
+      dom.statRpm.textContent = `${state.peakRpm} RPM`;
+      dom.overlayPrimaryBtn.textContent = "Replay Level";
+      if (state.levelIndex < LEVELS.length - 1) {
+        dom.overlayNextBtn.classList.remove("hidden");
+      }
+    } else if (state.phase === "lost") {
+      dom.overlayKicker.textContent = "Momentum Exhausted";
+      dom.overlayTitle.textContent = "Out of Actions";
+      dom.overlayDesc.textContent = `The crank stalled at ${Math.round(
+        state.vesselLevel * 100
+      )}% before reaching the ${Math.round(
+        level.targetLevel * 100
+      )}% target. Time your impulses with positive wind gusts!`;
+      dom.overlayStats.classList.remove("hidden");
+      dom.statWater.textContent = `${Math.round(state.vesselLevel * 100)}%`;
+      dom.statActions.textContent = `${state.actionsUsed} / ${level.maxActions}`;
+      dom.statRpm.textContent = `${state.peakRpm} RPM`;
+      dom.overlayPrimaryBtn.textContent = "Try Again";
+    }
+  }
+
+  function updateLevelInfoModal() {
+    const level = getCurrentLevel();
+    dom.infoModalKicker.textContent = `Level ${level.id} Configuration`;
+    dom.infoModalTitle.textContent = level.name;
+    dom.infoModalDesc.textContent = level.description;
+    dom.specTarget.textContent = `${Math.round(level.targetLevel * 100)}%`;
+    dom.specActions.textContent = `${level.maxActions} Actions`;
+    dom.specWind.textContent = level.windLabel;
+    dom.specScope.textContent = level.scopeLabel;
+    dom.infoModalNote.textContent = level.note;
+  }
+
+  // ============================================================================
+  // 8. INPUT HANDLERS (Mouse, Touch, Keyboard)
+  // ============================================================================
+  function isPointOnCrank(clientX, clientY) {
+    const rect = dom.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const dx = x - state.geometry.crankX;
+    const dy = y - state.geometry.crankY;
+    return Math.hypot(dx, dy) <= state.geometry.crankRadius + 24;
+  }
+
+  function bindEvents() {
+    window.addEventListener("resize", resizeCanvas);
+
+    dom.startBtn.addEventListener("click", startGame);
+    dom.restartBtn.addEventListener("click", restartLevel);
+
+    dom.overlayPrimaryBtn.addEventListener("click", () => {
+      if (state.phase === "won" || state.phase === "lost") {
+        restartLevel();
+      } else {
+        startGame();
+      }
+    });
+
+    dom.overlayNextBtn.addEventListener("click", () => {
+      if (state.levelIndex < LEVELS.length - 1) {
+        loadLevel(state.levelIndex + 1, true);
+      }
+    });
+
+    // Pump button mouse/touch
+    const startHoldPump = (e) => {
+      e.preventDefault();
+      dom.pumpBtn.classList.add("pressed");
+      triggerCrankImpulse();
+      state.holdActive = true;
+      state.holdTimer = 0;
+    };
+    const stopHoldPump = () => {
+      dom.pumpBtn.classList.remove("pressed");
+      state.holdActive = false;
+      state.holdTimer = 0;
+    };
+
+    dom.pumpBtn.addEventListener("pointerdown", startHoldPump);
+    window.addEventListener("pointerup", stopHoldPump);
+    window.addEventListener("pointercancel", stopHoldPump);
+
+    // Canvas crank interaction
+    dom.canvas.addEventListener("pointermove", (e) => {
+      state.crankHovered = isPointOnCrank(e.clientX, e.clientY);
+    });
+
+    dom.canvas.addEventListener("pointerdown", (e) => {
+      if (isPointOnCrank(e.clientX, e.clientY)) {
+        triggerCrankImpulse();
+        state.holdActive = true;
+        state.holdTimer = 0;
+      }
+    });
+
+    // Tutorial dismiss
+    dom.tutorialDismissBtn.addEventListener("click", () => {
+      state.tutorialDismissed = true;
+      updateTutorialUI();
+    });
+
+    // Modals
+    const toggleModal = (modalEl, btnEl, open) => {
+      modalEl.classList.toggle("hidden", !open);
+      btnEl.setAttribute("aria-expanded", String(open));
+    };
+
+    dom.levelInfoBtn.addEventListener("click", () => {
+      updateLevelInfoModal();
+      toggleModal(dom.infoModal, dom.levelInfoBtn, true);
+    });
+    dom.closeInfoModalBtn.addEventListener("click", () => {
+      toggleModal(dom.infoModal, dom.levelInfoBtn, false);
+    });
+    dom.infoModal.addEventListener("click", (e) => {
+      if (e.target === dom.infoModal) toggleModal(dom.infoModal, dom.levelInfoBtn, false);
+    });
+
+    dom.helpBtn.addEventListener("click", () => {
+      toggleModal(dom.helpModal, dom.helpBtn, true);
+    });
+    dom.closeHelpModalBtn.addEventListener("click", () => {
+      toggleModal(dom.helpModal, dom.helpBtn, false);
+    });
+    dom.helpModal.addEventListener("click", (e) => {
+      if (e.target === dom.helpModal) toggleModal(dom.helpModal, dom.helpBtn, false);
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        toggleModal(dom.infoModal, dom.levelInfoBtn, false);
+        toggleModal(dom.helpModal, dom.helpBtn, false);
+        return;
+      }
+
+      if (!dom.infoModal.classList.contains("hidden") || !dom.helpModal.classList.contains("hidden")) {
+        return;
+      }
+
+      if (e.code === "Space" || e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!e.repeat) {
+          dom.pumpBtn.classList.add("pressed");
+          triggerCrankImpulse();
+        }
+      } else if (e.key === "r" || e.key === "R") {
+        restartLevel();
+      } else if (e.key === "p" || e.key === "P") {
+        if (state.phase === "playing" || state.phase === "paused") {
+          startGame();
+        }
+      } else if (e.key >= "1" && e.key <= "5") {
+        loadLevel(Number(e.key) - 1, false);
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space" || e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+        dom.pumpBtn.classList.remove("pressed");
+      }
+    });
+  }
+
+  // ============================================================================
+  // 9. MAIN ANIMATION LOOP
+  // ============================================================================
+  let lastTimestamp = 0;
+
+  function loop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+    lastTimestamp = timestamp;
+
+    updateSimulation(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Bootstrap
+  initWindStreaks();
+  resizeCanvas();
+  bindEvents();
+  loadLevel(0, false);
+  requestAnimationFrame(loop);
+})();
