@@ -667,6 +667,15 @@
         state.gravityBannerText = `GRAVITY ROTATED: ${dirName.toUpperCase()}`;
         state.gravityBannerTimer = 2.2;
         AudioEngine.playGravityShift();
+
+        // Phase 11: On Level 4+, a gravity shift can slip 1 aligned gear by 1 notch
+        if (level.gearJamEnabled && state.gears.length > 0) {
+          const alignedIdx = state.gears.findIndex((g) => g.notch === 0);
+          if (alignedIdx !== -1) {
+            state.gears[alignedIdx].notch = 1;
+            state.gearSlipBannerTimer = 1.9;
+          }
+        }
       }
     }
 
@@ -713,7 +722,9 @@
       const roll = Math.random();
       if (roll < 0.24) {
         state.windCondition = "lull";
-        state.windPhaseTimer = 2.6 + Math.random() * 1.1;
+        state.windPhaseTimer = level.shortLulls
+          ? 1.8 + Math.random() * 0.7
+          : 2.6 + Math.random() * 1.1;
         if (prevCondition !== "lull") {
           AudioEngine.playLull();
         }
@@ -742,8 +753,29 @@
       state.targetWindForce = Math.min(-0.08, level.windBase - level.windGustAmp * 0.95);
     }
 
+    // Moving wind gust front (Level 4+)
+    let gustFrontBoost = 0;
+    if (level.gustFrontEnabled && state.phase === "playing") {
+      if (state.gustFrontX > 1.2) {
+        state.gustFrontCooldown -= dt;
+        if (state.gustFrontCooldown <= 0) {
+          state.gustFrontX = -0.2;
+          state.gustFrontCooldown = 4.5 + Math.random() * 2.5;
+        }
+      } else {
+        state.gustFrontX += 0.24 * dt;
+        if (state.gustFrontX >= 0.08 && state.gustFrontX <= 0.56) {
+          gustFrontBoost = 0.26;
+        }
+      }
+    }
+
     // Smooth wind & kinetic sculpture transitions
-    state.windForce += (state.targetWindForce - state.windForce) * Math.min(1, dt * 2.2);
+    state.windForce +=
+      (state.targetWindForce + gustFrontBoost - state.windForce) * Math.min(1, dt * 2.4);
+    if (state.gearSlipBannerTimer > 0) {
+      state.gearSlipBannerTimer = Math.max(0, state.gearSlipBannerTimer - dt);
+    }
     const targetSculptureSpeed =
       state.windCondition === "lull"
         ? 0.25
@@ -1040,6 +1072,7 @@
     drawBackdropGrid(w, h);
     drawRotatingClepsydraBackdrop();
     drawWindStreams(w, h);
+    drawMovingGustFront(w, h);
     drawWindTurbine(w, h);
     drawAqueductReservoir(w, h);
     drawSiphonPipe(w, h);
@@ -1128,6 +1161,27 @@
       return;
     }
 
+    if (state.gearSlipBannerTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.gearSlipBannerTimer * 1.5);
+      const bw = 230;
+      const bh = 26;
+      const bx = w / 2 - bw / 2;
+      const by = 92;
+      ctx.fillStyle = "rgba(58, 24, 24, 0.9)";
+      ctx.strokeStyle = "#e96b6b";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffb3b3";
+      ctx.font = "700 11px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("GEAR SLIPPED — ALIGN [E]!", w / 2, by + 17);
+      ctx.restore();
+    }
+
     if (state.gravityBannerTimer <= 0) return;
     const alpha = Math.min(1, state.gravityBannerTimer * 1.4);
     ctx.save();
@@ -1177,6 +1231,36 @@
     ctx.moveTo(0, h - 42);
     ctx.lineTo(w, h - 42);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMovingGustFront(w, h) {
+    const level = getCurrentLevel();
+    if (!level.gustFrontEnabled || state.gustFrontX < -0.15 || state.gustFrontX > 1.15) {
+      return;
+    }
+    const gx = state.gustFrontX * w;
+    ctx.save();
+    const grad = ctx.createLinearGradient(gx - 42, 0, gx + 42, 0);
+    grad.addColorStop(0, "rgba(126, 232, 245, 0)");
+    grad.addColorStop(0.5, "rgba(126, 232, 245, 0.16)");
+    grad.addColorStop(1, "rgba(126, 232, 245, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(gx - 42, 0, 84, h - 42);
+
+    ctx.strokeStyle = "rgba(126, 232, 245, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(gx, 16);
+    ctx.lineTo(gx, h - 52);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(126, 232, 245, 0.85)";
+    ctx.font = "700 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("GUST FRONT +", gx, 28);
     ctx.restore();
   }
 
@@ -2251,8 +2335,10 @@
       dom.overlayPrimaryBtn.textContent = "Resume";
     } else if (state.phase === "won") {
       dom.overlayKicker.textContent = "Sluice Gate Opened";
-      dom.overlayTitle.textContent = "Level Complete!";
-      dom.overlayDesc.textContent = level.dualLaneEnabled
+      dom.overlayTitle.textContent = level.winTitle || "Level Complete!";
+      dom.overlayDesc.textContent = level.winDesc
+        ? level.winDesc
+        : level.dualLaneEnabled
         ? `Both vessels reached their target ranges (A: ${Math.round(
             state.vesselLevel * 100
           )}%, B: ${Math.round(state.vesselLevelB * 100)}%) and opened both sluice gates.`
