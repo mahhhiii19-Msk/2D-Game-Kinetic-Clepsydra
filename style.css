@@ -97,10 +97,10 @@ body {
 
 .hud-metrics {
   display: grid;
-  grid-template-columns: repeat(5, minmax(110px, 1fr));
+  grid-template-columns: repeat(6, minmax(105px, 1fr));
   gap: 8px;
   flex: 1;
-  max-width: 780px;
+  max-width: 920px;
 }
 
 .metric-card {
@@ -273,6 +273,19 @@ body {
 .metric-sub.gust-text {
   color: var(--water-bright);
   font-weight: 700;
+}
+
+.gravity-arrow {
+  display: inline-block;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--brass-bright);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+}
+
+.metric-card.shifted {
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 14px rgba(240, 203, 133, 0.28);
 }
 
 .btn-ghost.muted {

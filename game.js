@@ -26,6 +26,8 @@
       friction: 0.42,
       impulsePower: 0.5,
       tutorialEnabled: true,
+      gravityEnabled: false,
+      gravityRotateEvery: 5,
       windLabel: "Gentle Tailwind (+)",
       scopeLabel: "Core Crank & Siphon (Playable)",
       mechanicKey: "basics",
@@ -50,6 +52,8 @@
       friction: 0.45,
       impulsePower: 0.48,
       tutorialEnabled: false,
+      gravityEnabled: false,
+      gravityRotateEvery: 5,
       windLabel: "Shifting Breeze",
       scopeLabel: "Phase 1 Baseline (Split Lanes in Phase 2)",
       mechanicKey: "split_lanes",
@@ -74,8 +78,10 @@
       friction: 0.48,
       impulsePower: 0.47,
       tutorialEnabled: false,
+      gravityEnabled: true,
+      gravityRotateEvery: 5,
       windLabel: "Variable Crosswind",
-      scopeLabel: "Phase 1 Baseline (Gravity Tilt in Phase 2)",
+      scopeLabel: "Gravity Rotation Active (Every 5 Actions)",
       mechanicKey: "rotating_gravity",
       description:
         "Demands steady cadence to keep siphon pressure above threshold. Future phases add rotating vessel gravity.",
@@ -98,8 +104,10 @@
       friction: 0.5,
       impulsePower: 0.49,
       tutorialEnabled: false,
+      gravityEnabled: true,
+      gravityRotateEvery: 5,
       windLabel: "Strong Head/Tailwind Gusts",
-      scopeLabel: "Phase 1 Baseline (Gear Ratios in Phase 3)",
+      scopeLabel: "Gusts + Gravity Rotation Active",
       mechanicKey: "gust_gear",
       description:
         "Time your impulses with positive wind gusts instead of fighting headwinds. Future phases add variable gear ratios.",
@@ -122,8 +130,10 @@
       friction: 0.52,
       impulsePower: 0.5,
       tutorialEnabled: false,
+      gravityEnabled: true,
+      gravityRotateEvery: 5,
       windLabel: "Turbulent Gales",
-      scopeLabel: "Phase 1 Baseline (Full Clockwork in Phase 3)",
+      scopeLabel: "Full Wind + Gravity Rotation",
       mechanicKey: "grand_clepsydra",
       description:
         "The master sculpture test: reach 90% capacity in just 9 actions amidst surging gales.",
@@ -153,6 +163,10 @@
     vesselBarFill: document.getElementById("vesselBarFill"),
     vesselTargetMarker: document.getElementById("vesselTargetMarker"),
     vesselZoneLabel: document.getElementById("vesselZoneLabel"),
+    gravityCard: document.getElementById("gravityCard"),
+    gravityArrow: document.getElementById("gravityArrow"),
+    gravityValue: document.getElementById("gravityValue"),
+    gravityCounterValue: document.getElementById("gravityCounterValue"),
     gateStatusBadge: document.getElementById("gateStatusBadge"),
     openGateBtn: document.getElementById("openGateBtn"),
     startBtn: document.getElementById("startBtn"),
@@ -212,6 +226,12 @@
     sculptureSpeed: 1,
     lullBannerAlpha: 0,
     muted: false,
+    gravityIndex: 0, // 0: down, 1: left, 2: up, 3: right
+    gravityAngle: 0,
+    targetGravityAngle: 0,
+    gravityActionCounter: 0,
+    gravityBannerTimer: 0,
+    gravityBannerText: "",
     siphonFlow: 0,
     vesselLevel: 0,
     displayVesselLevel: 0,
@@ -298,6 +318,9 @@
     playLull() {
       this.tone(240, 0.25, "sine", 0.04, 110);
     },
+    playGravityShift() {
+      this.tone(330, 0.16, "triangle", 0.06, 440);
+    },
     playWin() {
       this.tone(523.25, 0.2, "sine", 0.06);
       setTimeout(() => this.tone(659.25, 0.25, "sine", 0.06), 90);
@@ -312,8 +335,23 @@
     dom.muteBtn.setAttribute("aria-pressed", String(state.muted));
   }
 
+  const GRAVITY_DIRECTIONS = ["down", "left", "up", "right"];
+  const GRAVITY_LABELS = {
+    down: "Down",
+    left: "Left",
+    up: "Up",
+    right: "Right"
+  };
+
   function getCurrentLevel() {
     return LEVELS[state.levelIndex];
+  }
+
+  function getGravityVector() {
+    return {
+      x: -Math.sin(state.gravityAngle),
+      y: Math.cos(state.gravityAngle)
+    };
   }
 
   function getTargetRange(level) {
@@ -360,6 +398,12 @@
     state.sculpturePhase = 0;
     state.sculptureSpeed = 1;
     state.lullBannerAlpha = 0;
+    state.gravityIndex = 0;
+    state.gravityAngle = 0;
+    state.targetGravityAngle = 0;
+    state.gravityActionCounter = 0;
+    state.gravityBannerTimer = 0;
+    state.gravityBannerText = "";
     state.siphonFlow = 0;
     state.vesselLevel = 0;
     state.displayVesselLevel = 0;
@@ -459,6 +503,21 @@
     if (level.tutorialEnabled && state.tutorialStep === 1 && dir > 0) {
       state.tutorialStep = 2;
       updateTutorialUI();
+    }
+
+    // Phase 5: Rotate gravity 90 degrees clockwise after every 5th player action (Level 3+)
+    if (level.gravityEnabled) {
+      const rotateEvery = level.gravityRotateEvery || 5;
+      state.gravityActionCounter += 1;
+      if (state.gravityActionCounter >= rotateEvery) {
+        state.gravityActionCounter = 0;
+        state.gravityIndex = (state.gravityIndex + 1) % GRAVITY_DIRECTIONS.length;
+        state.targetGravityAngle += Math.PI / 2;
+        const dirName = GRAVITY_LABELS[GRAVITY_DIRECTIONS[state.gravityIndex]];
+        state.gravityBannerText = `GRAVITY ROTATED: ${dirName.toUpperCase()}`;
+        state.gravityBannerTimer = 2.2;
+        AudioEngine.playGravityShift();
+      }
     }
 
     updateHUD();
@@ -585,13 +644,22 @@
       state.peakRpm = currentRpm;
     }
 
+    // Smoothly animate gravity angle & banner timer
+    state.gravityAngle += (state.targetGravityAngle - state.gravityAngle) * Math.min(1, dt * 6);
+    if (state.gravityBannerTimer > 0) {
+      state.gravityBannerTimer = Math.max(0, state.gravityBannerTimer - dt);
+    }
+
+    const grav = getGravityVector();
+
     // Siphon flow activates when clockwise momentum meets threshold;
-    // wind strength modulates siphon flow efficiency; CCW past threshold drains excess.
+    // wind strength and gravity vector modulate flow efficiency; CCW past threshold drains excess.
     const windAssist = Math.max(0.75, Math.min(1.35, 1 + state.windForce * 0.35));
+    const gravityAssist = 0.88 + grav.y * 0.12;
     if (state.crankVelocity >= level.siphonThreshold && !state.gateOpen) {
       const effectiveRatio =
         (state.crankVelocity - level.siphonThreshold) / (1.15 - level.siphonThreshold);
-      state.siphonFlow = Math.max(0.12, Math.min(1.4, effectiveRatio * windAssist));
+      state.siphonFlow = Math.max(0.12, Math.min(1.4, effectiveRatio * windAssist * gravityAssist));
       state.vesselLevel = Math.min(
         level.maxLevel ?? 1,
         state.vesselLevel + state.siphonFlow * level.siphonRate * dt
@@ -635,12 +703,13 @@
       }
     }
 
-    // Update water droplets
+    // Update water droplets using current gravity vector
     for (let i = state.particles.length - 1; i >= 0; i -= 1) {
       const p = state.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 180 * dt;
+      p.vx += grav.x * 190 * dt;
+      p.vy += grav.y * 190 * dt;
       p.life -= dt * 1.4;
       if (p.life <= 0) {
         state.particles.splice(i, 1);
@@ -720,6 +789,31 @@
     drawReceivingVessel(w, h);
     drawSluiceGate(w, h);
     drawParticles();
+    drawGravityNotification(w);
+  }
+
+  function drawGravityNotification(w) {
+    if (state.gravityBannerTimer <= 0) return;
+    const alpha = Math.min(1, state.gravityBannerTimer * 1.4);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const bw = 250;
+    const bh = 32;
+    const bx = w / 2 - bw / 2;
+    const by = 54;
+    ctx.fillStyle = "rgba(24, 34, 42, 0.92)";
+    ctx.strokeStyle = "#f0cb85";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f0cb85";
+    ctx.font = "700 12px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.gravityBannerText, w / 2, by + 20);
+    ctx.restore();
   }
 
   function drawBackdropGrid(w, h) {
@@ -852,6 +946,26 @@
     ctx.fillStyle = "#f0cb85";
     ctx.beginPath();
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Gravity-aligned kinetic plumb pendulum on sculpture mast
+    ctx.save();
+    const sway = Math.sin(state.time * 2.4) * 0.08 + state.windForce * 0.18;
+    const pendLen = 30;
+    const px = tx;
+    const py = ty + 34;
+    ctx.translate(px, py);
+    ctx.rotate(state.gravityAngle + sway);
+    ctx.strokeStyle = "rgba(240, 203, 133, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, pendLen);
+    ctx.stroke();
+    ctx.fillStyle = "#d4a962";
+    ctx.beginPath();
+    ctx.arc(0, pendLen, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -1110,12 +1224,15 @@
       }
       ctx.fillStyle = grad;
 
+      const grav = getGravityVector();
+      const surfaceTilt = grav.x * 7;
       ctx.beginPath();
       ctx.moveTo(vx + 4, vy + vh - 4);
-      ctx.lineTo(vx + 4, waterTop);
+      ctx.lineTo(vx + 4, waterTop - surfaceTilt);
       for (let x = 4; x <= vw - 4; x += 6) {
+        const normX = (x - vw / 2) / (vw / 2);
         const wave = Math.sin(state.time * 4.5 + x * 0.12) * state.waterWaveAmp;
-        ctx.lineTo(vx + x, waterTop + wave);
+        ctx.lineTo(vx + x, waterTop + wave + normX * surfaceTilt);
       }
       ctx.lineTo(vx + vw - 4, vy + vh - 4);
       ctx.closePath();
@@ -1311,6 +1428,17 @@
     dom.vesselZoneLabel.classList.toggle("zone-above", zone === "above");
 
     // Gate Status & Inline Trigger
+    const dirKey = GRAVITY_DIRECTIONS[state.gravityIndex];
+    dom.gravityValue.textContent = GRAVITY_LABELS[dirKey];
+    dom.gravityArrow.style.transform = `rotate(${state.gravityIndex * 90}deg)`;
+    if (level.gravityEnabled) {
+      const remaining = (level.gravityRotateEvery || 5) - state.gravityActionCounter;
+      dom.gravityCounterValue.textContent = `Shift in ${remaining} / ${level.gravityRotateEvery || 5}`;
+    } else {
+      dom.gravityCounterValue.textContent = "Fixed (L1–L2)";
+    }
+    dom.gravityCard.classList.toggle("shifted", state.gravityBannerTimer > 0.6);
+
     dom.gateStatusBadge.textContent = state.gateOpen
       ? "OPEN"
       : state.gateRejectedMsg
